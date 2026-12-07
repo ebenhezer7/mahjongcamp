@@ -31,12 +31,13 @@ class ScannerState {
     ScanAndScoreResponse? result,
     String? errorMessage,
     Uint8List? imageBytes,
+    bool clearImage = false,
   }) {
     return ScannerState(
       status: status ?? this.status,
       result: result ?? this.result,
       errorMessage: errorMessage,
-      imageBytes: imageBytes ?? this.imageBytes,
+      imageBytes: clearImage ? null : (imageBytes ?? this.imageBytes),
     );
   }
 }
@@ -44,9 +45,8 @@ class ScannerState {
 class ScannerNotifier extends StateNotifier<ScannerState> {
   final InferenceRepository repository;
 
-  ScannerNotifier({InferenceRepository? repository})
-      : repository = repository ?? RemoteFastApiInference(),
-        super(const ScannerState(status: ScannerStatus.idle));
+  ScannerNotifier({required this.repository})
+      : super(const ScannerState(status: ScannerStatus.idle));
 
   void startScanning() {
     state = state.copyWith(status: ScannerStatus.scanning);
@@ -66,9 +66,10 @@ class ScannerNotifier extends StateNotifier<ScannerState> {
         result: response,
       );
     } catch (e) {
+      final msg = e.toString().replaceFirst('Exception: ', '');
       state = state.copyWith(
         status: ScannerStatus.error,
-        errorMessage: e.toString(),
+        errorMessage: msg,
       );
     }
   }
@@ -76,10 +77,26 @@ class ScannerNotifier extends StateNotifier<ScannerState> {
   void resetScanner() {
     state = const ScannerState(status: ScannerStatus.idle);
   }
+
+  void returnToCameraView() {
+    state = state.copyWith(
+      status: ScannerStatus.idle,
+      clearImage: true,
+      result: null,
+    );
+  }
 }
 
+final apiBaseUrlProvider = StateProvider<String>((ref) {
+  return const String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://10.0.2.2:8000',
+  );
+});
+
 final scannerRepositoryProvider = Provider<InferenceRepository>((ref) {
-  return RemoteFastApiInference();
+  final baseUrl = ref.watch(apiBaseUrlProvider);
+  return RemoteFastApiInference(baseUrl: baseUrl);
 });
 
 final scannerProvider = StateNotifierProvider<ScannerNotifier, ScannerState>((ref) {

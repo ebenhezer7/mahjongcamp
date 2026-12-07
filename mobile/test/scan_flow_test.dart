@@ -1,0 +1,109 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:mahjongcamp_app/core/services/remote_fastapi_inference.dart';
+import 'package:mahjongcamp_app/features/scanner/providers/scanner_provider.dart';
+
+void main() {
+  group('End-to-End Scan & Score Flow Tests', () {
+    test('1. Successful /api/v1/scan-and-score updates state to resultReady', () async {
+      final mockResponseJson = {
+        'inference_ms': 120.5,
+        'detections': [
+          {
+            'code': '3s',
+            'name_id': '3 Bambu',
+            'short_label': '3B',
+            'confidence': 0.92,
+            'bbox': {'x': 0.1, 'y': 0.2, 'width': 0.1, 'height': 0.2}
+          }
+        ],
+        'scoring': {
+          'status': 'valid_win',
+          'is_winning_hand': true,
+          'total_fan': 4,
+          'melds': [
+            {'type': 'chow', 'tiles': ['1s', '2s', '3s']}
+          ],
+          'bonus_tiles': ['f1'],
+          'fan_breakdown': [
+            {
+              'name': 'Half Flush (Honitsu)',
+              'fan': 3,
+              'beginner_explanation': 'Ubin 1 suit + ubin kehormatan.'
+            }
+          ],
+          'summary_explanation': 'Selamat! Menang 4 Fan.'
+        }
+      };
+
+      final mockClient = MockClient((request) async {
+        expect(request.url.path, '/api/v1/scan-and-score');
+        return http.Response(jsonEncode(mockResponseJson), 200);
+      });
+
+      final repository = RemoteFastApiInference(
+        baseUrl: 'http://localhost:8000',
+        client: mockClient,
+      );
+
+      final notifier = ScannerNotifier(repository: repository);
+      final dummyBytes = Uint8List.fromList([1, 2, 3, 4]);
+
+      await notifier.analyzeImageBytes(dummyBytes);
+
+      final state = notifier.state;
+      expect(state.status, ScannerStatus.resultReady);
+      expect(state.result, isNotNull);
+      expect(state.result!.detections.length, 1);
+      expect(state.result!.scoring.totalFan, 4);
+      expect(state.result!.scoring.isWinningHand, isTrue);
+    });
+
+    test('2. HTTP 400 Bad Request error sets state to error with friendly message', () async {
+      final mockClient = MockClient((request) async {
+        return http.Response(
+          jsonEncode({'detail': 'Format gambar korup atau tidak valid.'}),
+          400,
+        );
+      });
+
+      final repository = RemoteFastApiInference(
+        baseUrl: 'http://localhost:8000',
+        client: mockClient,
+      );
+
+      final notifier = ScannerNotifier(repository: repository);
+      final dummyBytes = Uint8List.fromList([1, 2, 3, 4]);
+
+      await notifier.analyzeImageBytes(dummyBytes);
+
+      final state = notifier.state;
+      expect(state.status, ScannerStatus.error);
+      expect(state.errorMessage, contains('Format gambar'));
+    });
+
+    test('3. Server Timeout or Connection Refused sets state to error', () async {
+      final mockClient = MockClient((request) async {
+        throw Exception('Connection refused');
+      });
+
+      final repository = RemoteFastApiInference(
+        baseUrl: 'http://localhost:8000',
+        client: mockClient,
+      );
+
+      final notifier = ScannerNotifier(repository: repository);
+      final dummyBytes = Uint8List.fromList([1, 2, 3, 4]);
+
+      await notifier.analyzeImageBytes(dummyBytes);
+
+      final state = notifier.state;
+      expect(state.status, ScannerStatus.error);
+      expect(state.errorMessage, isNotNull);
+    });
+  });
+}

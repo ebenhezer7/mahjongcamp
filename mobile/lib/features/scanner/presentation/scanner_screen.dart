@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:camera/camera.dart';
@@ -24,6 +24,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   bool _isCameraError = false;
   String? _cameraErrorMessage;
   final ImagePicker _picker = ImagePicker();
+
+  bool _isAutoScanActive = false;
+  Timer? _autoScanTimer;
 
   @override
   void initState() {
@@ -74,6 +77,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     }
 
     if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      _stopAutoScan();
       controller.dispose();
       setState(() {
         _isCameraInitialized = false;
@@ -85,12 +89,49 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 
   @override
   void dispose() {
+    _stopAutoScan();
     WidgetsBinding.instance.removeObserver(this);
     _cameraController?.dispose();
     super.dispose();
   }
 
+  void _stopAutoScan() {
+    _autoScanTimer?.cancel();
+    _autoScanTimer = null;
+    if (_isAutoScanActive && mounted) {
+      setState(() {
+        _isAutoScanActive = false;
+      });
+    }
+  }
+
+  void _toggleAutoScan() {
+    if (_isAutoScanActive) {
+      _stopAutoScan();
+    } else {
+      if (!_isCameraInitialized || _cameraController == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Auto-Scan membutuhkan kamera yang aktif.'),
+            backgroundColor: AppColors.amber,
+          ),
+        );
+        return;
+      }
+      setState(() {
+        _isAutoScanActive = true;
+      });
+      _autoScanTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+        final state = ref.read(scannerProvider);
+        if (state.status != ScannerStatus.analyzing) {
+          _captureAndScan();
+        }
+      });
+    }
+  }
+
   Future<void> _pickImageFromGallery() async {
+    _stopAutoScan();
     try {
       final XFile? file = await _picker.pickImage(source: ImageSource.gallery);
       if (file != null) {
@@ -118,23 +159,124 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
         final bytes = await photo.readAsBytes();
         ref.read(scannerProvider.notifier).analyzeImageBytes(bytes);
       } catch (e) {
-        _simulateCameraScan();
+        if (mounted && !_isAutoScanActive) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Gagal mengambil gambar dari kamera: $e'),
+              backgroundColor: AppColors.rose,
+            ),
+          );
+        }
       }
-    } else {
-      _simulateCameraScan();
+    } else if (!_isCameraInitialized) {
+      if (mounted && !_isAutoScanActive) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Kamera tidak aktif. Gunakan tombol Galeri untuk memilih foto.',
+            ),
+            backgroundColor: AppColors.amber,
+          ),
+        );
+      }
     }
   }
 
-  Future<void> _simulateCameraScan() async {
-    final Uint8List dummyBytes = Uint8List.fromList(
-      List.generate(200 * 200 * 3, (index) => 128),
+  void _openServerSettingsDialog() {
+    final currentUrl = ref.read(apiBaseUrlProvider);
+    final controller = TextEditingController(text: currentUrl);
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: const Row(
+            children: [
+              Icon(Icons.settings, color: AppColors.cyan),
+              SizedBox(width: 8),
+              Text(
+                'Pengaturan URL Server',
+                style: TextStyle(fontSize: 16, color: AppColors.textPrimary),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Masukkan URL backend FastAPI untuk sesi demo:',
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                style: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
+                decoration: const InputDecoration(
+                  labelText: 'API Base URL',
+                  hintText: 'http://192.168.1.100:8000',
+                  labelStyle: TextStyle(color: AppColors.cyan),
+                  enabledBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: AppColors.border),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: AppColors.cyan),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Batal', style: TextStyle(color: AppColors.textSecondary)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final newUrl = controller.text.trim();
+                if (newUrl.isNotEmpty) {
+                  ref.read(apiBaseUrlProvider.notifier).state = newUrl;
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('URL Server diperbarui: $newUrl'),
+                      backgroundColor: AppColors.emerald,
+                    ),
+                  );
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.cyan,
+                foregroundColor: Colors.black,
+              ),
+              child: const Text('Simpan', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        );
+      },
     );
-    ref.read(scannerProvider.notifier).analyzeImageBytes(dummyBytes);
+  }
+
+  void _showScoreDetail() {
+    _stopAutoScan();
+    final state = ref.read(scannerProvider);
+    if (state.result != null) {
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => ScoreDetailSheet(
+          scoring: state.result!.scoring,
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final scannerState = ref.watch(scannerProvider);
+    final isWinning = scannerState.result?.scoring.isWinningHand ?? false;
 
     return Scaffold(
       appBar: AppBar(
@@ -142,6 +284,19 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
         backgroundColor: AppColors.surface,
         elevation: 0,
         actions: [
+          IconButton(
+            icon: Icon(
+              _isAutoScanActive ? Icons.sync : Icons.sync_disabled,
+              color: _isAutoScanActive ? AppColors.emerald : AppColors.textSecondary,
+            ),
+            tooltip: _isAutoScanActive ? 'Auto-Scan Aktif' : 'Auto-Scan Mati',
+            onPressed: _toggleAutoScan,
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings, color: AppColors.cyan),
+            tooltip: 'Pengaturan Server URL',
+            onPressed: _openServerSettingsDialog,
+          ),
           IconButton(
             icon: const Icon(Icons.photo_library, color: AppColors.cyan),
             tooltip: 'Galeri (Demo Fallback)',
@@ -151,6 +306,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             icon: const Icon(Icons.refresh, color: AppColors.textSecondary),
             tooltip: 'Reset Scanner',
             onPressed: () {
+              _stopAutoScan();
               ref.read(scannerProvider.notifier).resetScanner();
             },
           ),
@@ -215,7 +371,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
               child: CustomPaint(
                 painter: ArBoundingBoxPainter(
                   detections: scannerState.result!.detections,
-                  isWinningHand: scannerState.result!.scoring.isWinningHand,
+                  isWinningHand: isWinning,
                 ),
               ),
             ),
@@ -225,45 +381,79 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             top: 16,
             left: 20,
             right: 20,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppColors.background.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.border),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.background.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: scannerState.result != null
+                              ? (isWinning ? AppColors.emerald : AppColors.cyan)
+                              : (_isAutoScanActive ? AppColors.emerald : AppColors.amber),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        scannerState.result != null
+                            ? '${scannerState.result!.detections.length} Ubin Terdeteksi • ${scannerState.result!.inferenceMs.round()} ms'
+                            : (_isAutoScanActive
+                                ? 'Auto-Scan Aktif (Tiap 2 dtk)'
+                                : (_isCameraInitialized
+                                    ? 'Kamera Aktif • Siap Memindai'
+                                    : 'Mode Standby / Galeri')),
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
+                if (scannerState.imageBytes != null) ...[
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: () {
+                      _stopAutoScan();
+                      ref.read(scannerProvider.notifier).returnToCameraView();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: scannerState.result != null
-                            ? (scannerState.result!.scoring.isWinningHand
-                                ? AppColors.emerald
-                                : AppColors.cyan)
-                            : AppColors.amber,
+                        color: AppColors.cyan,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.videocam, size: 14, color: Colors.black),
+                          SizedBox(width: 4),
+                          Text(
+                            'Ke Kamera',
+                            style: TextStyle(
+                              color: Colors.black,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      scannerState.result != null
-                          ? '${scannerState.result!.detections.length} Ubin Terdeteksi • ${scannerState.result!.inferenceMs.round()} ms'
-                          : (_isCameraInitialized
-                              ? 'Kamera Aktif • Siap Memindai'
-                              : 'Mode Galeri / Standby'),
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                  ),
+                ],
+              ],
             ),
           ),
 
@@ -308,7 +498,49 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
               ),
             ),
 
-          // Bottom Action Bar & Trigger Button
+          // Floating Win Banner (High-contrast Emerald banner when isWinningHand == true)
+          if (isWinning)
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom: 96,
+              child: GestureDetector(
+                onTap: _showScoreDetail,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: AppColors.emerald,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.emerald.withValues(alpha: 0.4),
+                        blurRadius: 10,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.emoji_events, color: Colors.black, size: 24),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'MENANG! Total ${scannerState.result!.scoring.totalFan} Fan • Ketuk untuk Rincian',
+                          style: const TextStyle(
+                            color: Colors.black,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      const Icon(Icons.arrow_forward_ios, color: Colors.black, size: 16),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+          // Bottom Control Action Bar
           Positioned(
             left: 20,
             right: 20,
@@ -316,18 +548,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (scannerState.result != null)
+                if (scannerState.result != null && !isWinning)
                   ElevatedButton.icon(
-                    onPressed: () {
-                      showModalBottomSheet(
-                        context: context,
-                        isScrollControlled: true,
-                        backgroundColor: Colors.transparent,
-                        builder: (_) => ScoreDetailSheet(
-                          scoring: scannerState.result!.scoring,
-                        ),
-                      );
-                    },
+                    onPressed: _showScoreDetail,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.surface,
                       foregroundColor: AppColors.cyan,
@@ -343,18 +566,24 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),
-                const SizedBox(height: 12),
-                FloatingActionButton.extended(
-                  onPressed: scannerState.status == ScannerStatus.analyzing
-                      ? null
-                      : _captureAndScan,
-                  backgroundColor: AppColors.cyan,
-                  foregroundColor: Colors.black,
-                  icon: const Icon(Icons.qr_code_scanner),
-                  label: const Text(
-                    'Pindai Sekarang',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
+                if (scannerState.result != null && !isWinning)
+                  const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    FloatingActionButton.extended(
+                      onPressed: scannerState.status == ScannerStatus.analyzing
+                          ? null
+                          : _captureAndScan,
+                      backgroundColor: AppColors.cyan,
+                      foregroundColor: Colors.black,
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: const Text(
+                        'Pindai Sekarang',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

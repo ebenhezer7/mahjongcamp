@@ -16,15 +16,17 @@
 ## Fitur Utama MVP
 
 1. **AR Camera Scan & Real-Time Overlay**
-   - Pemindaian kamera langsung dengan *bounding box* AR menggunakan `CustomPainter` dan label kode ubin berlatar gelap kontras tinggi.
-2. **Deteksi Ubin Berbasis AI (42 Kelas Ubin)**
+   - Pemindaian kamera langsung dengan *bounding box* AR menggunakan `CustomPainter`, aksen sudut HUD clean-tech, dan label kode ubin berlatar gelap kontras tinggi.
+2. **Auto-Scan Mode & Real-Time Inference**
+   - Mode pemindaian otomatis tiap 2 detik dengan *in-flight request lock* untuk pengalaman hands-free di atas meja.
+3. **Deteksi Ubin Berbasis AI (42 Kelas Ubin)**
    - Mengenali Dots (`1p–9p`), Bamboo (`1s–9s`), Characters (`1m–9m`), Winds (`east`, `south`, `west`, `north`), Dragons (`red`, `green`, `white`), serta Flowers & Seasons (`f1–f4`, `s1–s4`).
-3. **Rule & Scoring Engine Deterministik**
-   - Memvalidasi tangan menang (4 kombinasi + 1 pasang atau *Seven Pairs*), memisahkan ubin bunga bonus, menghitung total *Fan*, dan menghasilkan penjelasan ramah pemula dalam Bahasa Indonesia.
-4. **Panduan Visual Pemula (*Cheat-Sheet*)**
-   - Referensi interaktif untuk mengenal jenis ubin, pola kombinasi, dan daftar *Fan* yang paling mudah diraih pemula.
-5. **Mode Demo Stabil (*Gallery Fallback*)**
-   - Fitur pilih foto dari galeri perangkat untuk menguji dan mendemonstrasikan pipeline AI -> Skor -> AR Overlay secara stabil saat sesi *pitching*.
+4. **Rule & Scoring Engine Deterministik**
+   - Memvalidasi tangan menang (4 kombinasi + 1 pasang atau *Seven Pairs*, mendukung *Kong* 14–18 ubin), memisahkan ubin bunga bonus, menghitung total *Fan*, dan menghasilkan penjelasan ramah pemula dalam Bahasa Indonesia.
+5. **Panduan Visual Pemula (*Cheat-Sheet*)**
+   - Referensi interaktif dengan filter chip (`Semua`, `Mengenal Ubin`, `Pola Kombinasi`, `Poin Pemula`) serta simbol Unicode ubin asli (`🀙`, `🀐`, `🀇`, `🀀`, `🀄`).
+6. **Mode Demo Pitching Stabil (*Gallery Fallback & Quick Server Config*)**
+   - Fitur pilih foto dari galeri perangkat dan dialog cepat pengaturan IP/URL server (`Icons.settings` di AppBar) untuk demonstrasi bebas cemas saat sesi *pitching*.
 
 ---
 
@@ -35,82 +37,57 @@
 | **Mobile Frontend & AR** | Flutter (Dart), `camera`, `image_picker`, `CustomPainter`, `flutter_riverpod`, `google_fonts` (`Inter`) |
 | **Computer Vision** | Ultralytics YOLO (YOLOv8 / YOLO11) & Roboflow Inference SDK |
 | **Backend API & Rule Engine** | Python, FastAPI, Pydantic, Pillow, NumPy, Pytest |
-| **On-Device Readiness** | Abstraksi `InferenceRepository` dengan dukungan ekspor `.tflite` (`tflite_flutter`) |
+| **On-Device Readiness** | Abstraksi `InferenceRepository` dengan skrip ekspor `.tflite` (`tflite_flutter`) |
 
 ---
 
-## Rencana Struktur Monorepo
-
-```text
-mahjongcamp/
-├── README.md
-├── ARSITEKTUR.md
-├── AGENT.md
-├── .gitignore
-├── mobile/                         # Aplikasi Flutter
-│   ├── pubspec.yaml
-│   ├── assets/
-│   │   ├── images/
-│   │   └── models/                 # Model .tflite (opsional on-device)
-│   ├── lib/
-│   │   ├── main.dart
-│   │   ├── core/
-│   │   │   ├── theme/              # Dark mode clean-tech & font Inter
-│   │   │   ├── models/             # Kontrak data Dart
-│   │   │   └── services/           # InferenceRepository & HTTP client
-│   │   └── features/
-│   │       ├── scanner/            # Kamera & AR CustomPainter
-│   │       ├── scoring/            # Modal rincian skor
-│   │       └── cheat_sheet/        # Panduan visual pemula
-│   └── test/
-└── backend/                        # Layanan AI & Rule Engine (FastAPI)
-    ├── requirements.txt
-    ├── scripts/
-    │   └── train_and_export.py     # Pelatihan & ekspor YOLO (.pt / .tflite)
-    ├── app/
-    │   ├── main.py
-    │   ├── core/                   # Konfigurasi & taksonomi 42 ubin
-    │   ├── models/                 # Skema Pydantic
-    │   ├── api/                    # Endpoint REST
-    │   └── services/               # MahjongDetectorService & ScoringEngine
-    └── tests/
-```
-
----
-
-## Panduan Memulai (Setelah Fase Setup)
+## Panduan Memulai & Panduan Demo Pitching
 
 ### 1. Menjalankan Backend FastAPI
 
 ```bash
 cd backend
-python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+python -m venv .venv
+# Windows: .venv\Scripts\activate | macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-### 2. Menjalankan Aplikasi Flutter
+### 2. Panduan Menjalankan Demo Pitching (Mobile App)
 
+#### Cara A: Mengubah URL Server Langsung di Dalam Aplikasi (Rekomendasi Demo)
+1. Jalankan aplikasi Flutter pada perangkat/emulator:
+   ```bash
+   cd mobile
+   flutter pub get
+   flutter run
+   ```
+2. Ketuk ikon **Pengaturan (⚙️)** di pojok kanan atas `ScannerScreen`.
+3. Masukkan IP Laptop Anda (mis. `http://192.168.1.100:8000`) atau URL ngrok/tunnel Anda, lalu ketuk **Simpan**.
+
+#### Cara B: Menggunakan Build Parameter (`--dart-define`)
 ```bash
 cd mobile
-flutter pub get
 flutter run --dart-define=API_BASE_URL=http://<IP_LAPTOP_ANDA>:8000
 ```
 
-### 3. Menjalankan Pengujian
-
-```bash
-# Backend unit tests
-cd backend && pytest -v
-
-# Flutter static analysis & widget tests
-cd mobile && flutter analyze && flutter test
-```
+#### Cara C: Mode Demo Galeri (*Pitching Fallback*)
+Jika koneksi kamera atau jaringan terbatas saat presentasi:
+1. Ketuk ikon **Galeri (🖼️)** di AppBar `ScannerScreen`.
+2. Pilih foto susunan ubin Mahjong dari galeri ponsel.
+3. Aplikasi akan langsung memproses foto, menampilkan *bounding box* AR overlay, banner **MENANG!**, serta modal rincian skor visual.
 
 ---
 
-## Dokumen Terkait
+## Jalankan Seluruh Pengujian (Verification)
 
-- **[ARSITEKTUR.md](https://www.google.com/search?q=.%2FARSITEKTUR.md)** — Detail alur data, kontrak API, skema model, dan desain Rule Engine.
-- **[AGENT.md](https://www.google.com/search?q=.%2FAGENT.md)** — Aturan teknis, standar UI/UX, dan protokol verifikasi wajib bagi AI Coding Agent.
+```bash
+# Backend Pytest Unit Tests
+cd backend
+.venv\Scripts\pytest -v tests/
+
+# Flutter Static Analysis & Widget / Integration Tests
+cd mobile
+flutter analyze
+flutter test
+```
