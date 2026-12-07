@@ -13,23 +13,32 @@ DRAGON_CODES = {"red", "green", "white"}
 WIND_CODES = {"east", "south", "west", "north"}
 HONOR_CODES = DRAGON_CODES | WIND_CODES
 
-SUIT_MAP = {
-    'p': 'dots',
-    's': 'bamboo',
-    'm': 'characters'
-}
-
 class MahjongScoringEngine:
     def score_hand(self, raw_tiles: List[str]) -> ScoringResult:
         cleaned_tiles = [t.strip().lower() for t in raw_tiles if t.strip()]
 
+        # 1. Validate taxonomy codes
+        valid_taxonomy_codes = set(TILE_TAXONOMY.keys())
+        unknown_tiles = [t for t in cleaned_tiles if t not in valid_taxonomy_codes]
+        if unknown_tiles:
+            return ScoringResult(
+                status=HandValidationStatus.INVALID_COMBINATION,
+                is_winning_hand=False,
+                total_fan=0,
+                melds=[],
+                bonus_tiles=[],
+                fan_breakdown=[],
+                summary_explanation=f"Terdapat kode ubin yang tidak dikenal dalam taksonomi: {', '.join(unknown_tiles)}."
+            )
+
+        # 2. Extract bonus flower/season tiles
         bonus_tiles = [t for t in cleaned_tiles if t in FLOWER_SEASON_CODES]
         main_tiles = [t for t in cleaned_tiles if t not in FLOWER_SEASON_CODES]
 
         tile_counts = Counter(main_tiles)
         total_main_count = len(main_tiles)
 
-        # Check tile count validity
+        # 3. Check tile count boundaries
         if total_main_count < 14:
             return ScoringResult(
                 status=HandValidationStatus.INCOMPLETE_HAND,
@@ -39,9 +48,9 @@ class MahjongScoringEngine:
                 bonus_tiles=bonus_tiles,
                 fan_breakdown=[
                     FanBreakdownItem(
-                        name="Bunga Bonus",
+                        name="Ubin Bunga/Musim",
                         fan=len(bonus_tiles),
-                        beginner_explanation=f"Terdapat {len(bonus_tiles)} ubin bunga/musim bonus."
+                        beginner_explanation=f"Mendapatkan +{len(bonus_tiles)} Fan dari ubin bunga atau musim bonus."
                     )
                 ] if bonus_tiles else [],
                 summary_explanation=f"Ubin utama belum lengkap ({total_main_count}/14 ubin). Tambahkan {14 - total_main_count} ubin lagi untuk membentuk kombinasi menang!"
@@ -58,7 +67,7 @@ class MahjongScoringEngine:
                 summary_explanation=f"Jumlah ubin melebihi batas ({total_main_count} ubin). Maksimal 14-18 ubin di meja."
             )
 
-        # Try Seven Pairs check first if exactly 14 tiles
+        # 4. Try Seven Pairs check first (strictly 14 main tiles)
         seven_pairs_melds = self._try_seven_pairs(tile_counts)
         standard_melds = self._try_standard_hand(tile_counts)
 
@@ -82,10 +91,10 @@ class MahjongScoringEngine:
                 summary_explanation="Susunan ubin tidak membentuk kombinasi menang yang sah (4 Melds + 1 Pasang atau 7 Pasang)."
             )
 
-        # Calculate Fan items
+        # 5. Calculate Fan items
         fan_items: List[FanBreakdownItem] = []
 
-        # 1. Bonus Flowers & Seasons
+        # A. Bonus Flowers & Seasons
         if bonus_tiles:
             fan_items.append(
                 FanBreakdownItem(
@@ -95,7 +104,7 @@ class MahjongScoringEngine:
                 )
             )
 
-        # 2. Seven Pairs pattern
+        # B. Seven Pairs pattern
         if is_seven_pairs:
             fan_items.append(
                 FanBreakdownItem(
@@ -105,7 +114,7 @@ class MahjongScoringEngine:
                 )
             )
 
-        # 3. All Simples (Tanyao)
+        # C. All Simples (Tanyao)
         if self._is_all_simples(main_tiles):
             fan_items.append(
                 FanBreakdownItem(
@@ -115,7 +124,7 @@ class MahjongScoringEngine:
                 )
             )
 
-        # 4. All Pungs (Toitoi)
+        # D. All Pungs (Toitoi)
         if not is_seven_pairs and self._is_all_pungs(melds):
             fan_items.append(
                 FanBreakdownItem(
@@ -125,7 +134,7 @@ class MahjongScoringEngine:
                 )
             )
 
-        # 5. Flush patterns (Honitsu & Chinitsu)
+        # E. Flush patterns (Honitsu & Chinitsu)
         suits_present = self._get_suits_present(main_tiles)
         has_honors = any(t in HONOR_CODES for t in main_tiles)
         num_number_suits = len([s for s in suits_present if s in ('dots', 'bamboo', 'characters')])
@@ -147,36 +156,36 @@ class MahjongScoringEngine:
                 )
             )
 
-        # 6. Dragon Pungs
+        # F. Dragon Pung/Kong
         for dragon in DRAGON_CODES:
             if tile_counts[dragon] >= 3:
                 info = get_tile_info(dragon)
                 fan_items.append(
                     FanBreakdownItem(
-                        name=f"Pung {info['name_id']}",
+                        name=f"Pung/Kong {info['name_id']}",
                         fan=1,
-                        beginner_explanation=f"Kombinasi 3 ubin {info['name_id']} memberikan +1 Fan."
+                        beginner_explanation=f"Kombinasi 3 atau 4 ubin {info['name_id']} memberikan +1 Fan."
                     )
                 )
 
-        # 7. Seat/Prevailing Wind (East wind default)
+        # G. Seat/Prevailing Wind (East wind default)
         if tile_counts["east"] >= 3:
             fan_items.append(
                 FanBreakdownItem(
-                    name="Pung Angin Timur",
+                    name="Pung/Kong Angin Timur",
                     fan=1,
-                    beginner_explanation="Kombinasi 3 ubin Angin Timur memberikan +1 Fan."
+                    beginner_explanation="Kombinasi 3 atau 4 ubin Angin Timur memberikan +1 Fan."
                 )
             )
 
-        # 8. Basic Win (Chicken Hand) if no pattern applied except flowers
+        # H. Basic Win (Chicken Hand) if no pattern applied except flowers
         base_pattern_fan = sum(item.fan for item in fan_items if item.name != "Ubin Bunga/Musim")
         if base_pattern_fan == 0:
             fan_items.append(
                 FanBreakdownItem(
                     name="Tangan Menang Dasar (Chicken Hand)",
                     fan=1,
-                    beginner_explanation="Tangan memenuhi syarat 4 kombinasi + 1 pasang ubin yang sah."
+                    beginner_explanation="Tangan memenuhi syarat 4 kombinasi (Chow/Pung/Kong) + 1 pasang ubin yang sah."
                 )
             )
 
@@ -229,8 +238,9 @@ class MahjongScoringEngine:
 
                 melds: List[MeldGroup] = []
                 if self._backtrack_melds(work_counts, melds):
-                    melds.append(MeldGroup(type="pair", tiles=[pair_tile, pair_tile]))
-                    return melds
+                    if len(melds) == 4:
+                        melds.append(MeldGroup(type="pair", tiles=[pair_tile, pair_tile]))
+                        return melds
         return None
 
     def _backtrack_melds(self, counts: Counter, melds: List[MeldGroup]) -> bool:
@@ -238,11 +248,24 @@ class MahjongScoringEngine:
         if remaining_count == 0:
             return True
 
-        # Pick the first tile code
         sorted_tiles = sorted(counts.keys())
         tile = sorted_tiles[0]
 
-        # 1. Try Pung / Kong triplet
+        # 1. Try Kong (4 identical tiles)
+        if counts[tile] >= 4:
+            counts[tile] -= 4
+            if counts[tile] == 0:
+                del counts[tile]
+
+            melds.append(MeldGroup(type="kong", tiles=[tile, tile, tile, tile]))
+            if self._backtrack_melds(counts, melds):
+                return True
+
+            # Backtrack
+            melds.pop()
+            counts[tile] += 4
+
+        # 2. Try Pung (3 identical tiles)
         if counts[tile] >= 3:
             counts[tile] -= 3
             if counts[tile] == 0:
@@ -256,8 +279,8 @@ class MahjongScoringEngine:
             melds.pop()
             counts[tile] += 3
 
-        # 2. Try Chow (sequence of 3 consecutive suited tiles)
-        if tile[0].isdigit() and len(tile) == 2:
+        # 3. Try Chow (sequence of 3 consecutive suited tiles)
+        if len(tile) == 2 and tile[0].isdigit():
             num = int(tile[0])
             suit_char = tile[1]
             if num <= 7:
