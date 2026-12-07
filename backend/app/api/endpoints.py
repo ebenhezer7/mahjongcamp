@@ -16,7 +16,11 @@ async def detect_tiles(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="File uploaded must be an image")
 
     contents = await file.read()
-    detections, inference_ms = detector_service.detect_tiles(contents)
+    try:
+        detections, inference_ms = detector_service.detect_tiles(contents)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
     return DetectionResponse(
         inference_ms=inference_ms,
         detections=detections
@@ -33,7 +37,11 @@ async def scan_and_score(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="File uploaded must be an image")
 
     contents = await file.read()
-    detections, inference_ms = detector_service.detect_tiles(contents)
+    try:
+        detections, inference_ms = detector_service.detect_tiles(contents)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
     tile_codes = [d.code for d in detections]
     scoring_res = scoring_engine.score_hand(tile_codes)
 
