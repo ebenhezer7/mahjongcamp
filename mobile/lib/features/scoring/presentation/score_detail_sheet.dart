@@ -3,6 +3,20 @@ import '../../../core/models/scoring_result.dart';
 import '../../../core/models/hand_validation_status.dart';
 import '../../../core/theme/app_theme.dart';
 
+String getTileUnicode(String code) {
+  final clean = code.trim().toLowerCase();
+  const map = {
+    "1p": "🀙", "2p": "🀚", "3p": "🀛", "4p": "🀜", "5p": "🀝", "6p": "🀞", "7p": "🀟", "8p": "🀠", "9p": "🀡",
+    "1s": "🀐", "2s": "🀑", "3s": "🀒", "4s": "🀓", "5s": "🀔", "6s": "🀕", "7s": "🀖", "8s": "🀗", "9s": "🀘",
+    "1m": "🀇", "2m": "🀈", "3m": "🀉", "4m": "🀊", "5m": "🀋", "6m": "🀌", "7m": "🀍", "8m": "🀎", "9m": "🀏",
+    "east": "🀀", "south": "🀁", "west": "🀂", "north": "🀃",
+    "red": "🀄", "green": "🀅", "white": "🀆",
+    "f1": "🀢", "f2": "🀣", "f3": "🀤", "f4": "🀥",
+    "s1": "🀦", "s2": "🀧", "s3": "🀨", "s4": "🀩",
+  };
+  return map[clean] ?? "🀫";
+}
+
 class ScoreDetailSheet extends StatelessWidget {
   final ScoringResult scoring;
 
@@ -36,6 +50,23 @@ class ScoreDetailSheet extends StatelessWidget {
         return 'UBIN MELEBIHI BATAS';
       case HandValidationStatus.noWin:
         return 'BELUM MENANG';
+    }
+  }
+
+  Color _getMeldColor(String type) {
+    switch (type.toLowerCase()) {
+      case 'chow':
+        return AppColors.cyan;
+      case 'pung':
+        return AppColors.emerald;
+      case 'kong':
+        return AppColors.amber;
+      case 'pair':
+        return AppColors.rose;
+      case 'bonus':
+        return Colors.orangeAccent;
+      default:
+        return AppColors.textSecondary;
     }
   }
 
@@ -207,38 +238,90 @@ class ScoreDetailSheet extends StatelessWidget {
               const SizedBox(height: 16),
             ],
 
-            // Melds List Section
+            // Visual Meld Combination Group Cards
             if (scoring.melds.isNotEmpty) ...[
               const Text(
-                'Grup Kombinasi (Melds):',
+                'Grup Kombinasi Visual (Melds):',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
                   color: AppColors.cyan,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: 10,
+                runSpacing: 10,
                 children: scoring.melds.map((meld) {
+                  final meldColor = _getMeldColor(meld.type);
                   return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
+                    padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.border),
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: meldColor.withValues(alpha: 0.6)),
                     ),
-                    child: Text(
-                      '${meld.type.toUpperCase()}: ${meld.tiles.join(" ")}',
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 12,
-                        fontFamily: 'monospace',
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: meldColor.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            meld.type.toUpperCase(),
+                            style: TextStyle(
+                              color: meldColor,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: meld.tiles.map((tileCode) {
+                            final symbol = getTileUnicode(tileCode);
+                            return Container(
+                              margin: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    symbol,
+                                    style: const TextStyle(
+                                      fontSize: 20,
+                                    ),
+                                  ),
+                                  Text(
+                                    tileCode.toUpperCase(),
+                                    style: const TextStyle(
+                                      fontSize: 9,
+                                      color: AppColors.textSecondary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
                     ),
                   );
                 }).toList(),

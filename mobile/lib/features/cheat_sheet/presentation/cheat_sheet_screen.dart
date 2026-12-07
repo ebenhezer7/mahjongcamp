@@ -1,8 +1,22 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 
-class CheatSheetScreen extends StatelessWidget {
+class CheatSheetScreen extends StatefulWidget {
   const CheatSheetScreen({super.key});
+
+  @override
+  State<CheatSheetScreen> createState() => _CheatSheetScreenState();
+}
+
+class _CheatSheetScreenState extends State<CheatSheetScreen> {
+  String _selectedCategory = 'Semua';
+
+  final List<String> _categories = const [
+    'Semua',
+    'Mengenal Ubin',
+    'Pola Kombinasi',
+    'Poin Pemula',
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -12,88 +26,194 @@ class CheatSheetScreen extends StatelessWidget {
         backgroundColor: AppColors.surface,
         elevation: 0,
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: Column(
         children: [
-          _buildSectionHeader('1. Jenis Ubin (Tile Categories)'),
-          const SizedBox(height: 8),
-          _buildInfoCard(
-            title: 'Dots / Tong (1p - 9p)',
-            subtitle: 'Simbol lingkaran kecil hingga besar.',
-            icon: Icons.lens,
+          // Filter Chips Header Bar
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+            color: AppColors.surface,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: _categories.map((category) {
+                  final isSelected = _selectedCategory == category;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(category),
+                      selected: isSelected,
+                      onSelected: (selected) {
+                        if (selected) {
+                          setState(() {
+                            _selectedCategory = category;
+                          });
+                        }
+                      },
+                      selectedColor: AppColors.cyan,
+                      backgroundColor: AppColors.background,
+                      labelStyle: TextStyle(
+                        color: isSelected ? Colors.black : AppColors.textPrimary,
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        fontSize: 12,
+                      ),
+                      side: BorderSide(
+                        color: isSelected ? AppColors.cyan : AppColors.border,
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
           ),
-          _buildInfoCard(
-            title: 'Bamboo / Suo (1s - 9s)',
-            subtitle: 'Simbol batang bambu (1 Bambu berupa burung).',
-            icon: Icons.filter_vintage,
-          ),
-          _buildInfoCard(
-            title: 'Characters / Wan (1m - 9m)',
-            subtitle: 'Simbol karakter tulisan Kanji/Mandarin.',
-            icon: Icons.font_download,
-          ),
-          _buildInfoCard(
-            title: 'Winds & Dragons (Angin & Naga)',
-            subtitle: 'Angin (East, South, West, North) & Naga (Red, Green, White).',
-            icon: Icons.explore,
-          ),
-          _buildInfoCard(
-            title: 'Flowers & Seasons (Bunga Bonus)',
-            subtitle: 'Memberikan +1 Fan instan tanpa merusak kombinasi utama.',
-            icon: Icons.local_florist,
-          ),
-          const SizedBox(height: 20),
 
-          _buildSectionHeader('2. Pola Kombinasi Utama'),
-          const SizedBox(height: 8),
-          _buildPatternCard(
-            name: 'Chow (Urutan)',
-            description: '3 ubin berurutan dalam suit yang sama (Contoh: 1s-2s-3s).',
-            badge: 'Sequence',
-          ),
-          _buildPatternCard(
-            name: 'Pung (Kembar 3)',
-            description: '3 ubin identik sama persis (Contoh: 5p-5p-5p).',
-            badge: 'Triplet',
-          ),
-          _buildPatternCard(
-            name: 'Kong (Kembar 4)',
-            description: '4 ubin identik sama persis (Contoh: Red-Red-Red-Red).',
-            badge: 'Quad',
-          ),
-          _buildPatternCard(
-            name: 'Pair (Pasangan Mata)',
-            description: '2 ubin identik untuk mengunci tangan menang (Contoh: East-East).',
-            badge: 'Pair',
-          ),
-          const SizedBox(height: 20),
+          // Main List View Content
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                // Highlight Winning Formula Banner for Beginners
+                if (_selectedCategory == 'Semua' || _selectedCategory == 'Pola Kombinasi') ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.emerald.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.emerald, width: 1.5),
+                    ),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.stars, color: AppColors.emerald, size: 20),
+                            SizedBox(width: 8),
+                            Text(
+                              'Rumus Menang Pemula:',
+                              style: TextStyle(
+                                color: AppColors.emerald,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 6),
+                        Text(
+                          '4 Kombinasi (Chow / Pung / Kong) + 1 Pasang Mata (Pair) = Total 14 Ubin Utama',
+                          style: TextStyle(
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
 
-          _buildSectionHeader('3. Daftar Fan Pemula Paling Mudah'),
-          const SizedBox(height: 8),
-          _buildFanCard(
-            name: 'All Simples (Tanyao)',
-            fan: 1,
-            detail: 'Gunakan ubin angka 2-8 saja tanpa ubin 1, 9, Angin, atau Naga.',
-          ),
-          _buildFanCard(
-            name: 'Pung Dragon / Wind',
-            fan: 1,
-            detail: 'Kumpulkan 3 ubin Naga (Red/Green/White) atau Angin Timur.',
-          ),
-          _buildFanCard(
-            name: 'All Pungs (Toitoi)',
-            fan: 2,
-            detail: 'Buat 4 kombinasi utama berupa ubin kembar (Pung/Kong).',
-          ),
-          _buildFanCard(
-            name: 'Half Flush (Honitsu)',
-            fan: 3,
-            detail: 'Gunakan 1 suit saja ditambah ubin Naga/Angin.',
-          ),
-          _buildFanCard(
-            name: 'Full Flush (Chinitsu)',
-            fan: 6,
-            detail: 'Gunakan 1 suit saja murni tanpa ubin Naga/Angin.',
+                // 1. Mengenal Ubin Category
+                if (_selectedCategory == 'Semua' || _selectedCategory == 'Mengenal Ubin') ...[
+                  _buildSectionHeader('1. Mengenal Jenis Ubin'),
+                  const SizedBox(height: 8),
+                  _buildUnicodeTileCard(
+                    title: 'Dots / Tong (1p - 9p)',
+                    symbols: '🀙 🀚 🀛 🀜 🀝 🀞 🀟 🀠 🀡',
+                    subtitle: 'Ubin berlingkaran kecil hingga besar.',
+                  ),
+                  _buildUnicodeTileCard(
+                    title: 'Bamboo / Suo (1s - 9s)',
+                    symbols: '🀐 🀑 🀒 🀓 🀔 🀕 🀖 🀗 🀘',
+                    subtitle: 'Ubin bertema batang bambu (1 Bambu berupa burung).',
+                  ),
+                  _buildUnicodeTileCard(
+                    title: 'Characters / Wan (1m - 9m)',
+                    symbols: '🀇 🀈 🀉 🀊 🀋 🀌 🀍 🀎 🀏',
+                    subtitle: 'Ubin berpola karakter Kanji/Mandarin.',
+                  ),
+                  _buildUnicodeTileCard(
+                    title: 'Winds / Angin (East, South, West, North)',
+                    symbols: '🀀 🀁 🀂 🀃',
+                    subtitle: 'Ubin arah mata angin.',
+                  ),
+                  _buildUnicodeTileCard(
+                    title: 'Dragons / Naga (Red, Green, White)',
+                    symbols: '🀄 🀅 🀆',
+                    subtitle: 'Ubin kehormatan naga merah, hijau, dan putih.',
+                  ),
+                  _buildUnicodeTileCard(
+                    title: 'Flowers & Seasons / Bunga Bonus',
+                    symbols: '🀢 🀣 🀤 🀥 🀦 🀧 🀨 🀩',
+                    subtitle: 'Ubin bonus instan +1 Fan tanpa merusak kombinasi utama.',
+                  ),
+                  const SizedBox(height: 20),
+                ],
+
+                // 2. Pola Kombinasi Category
+                if (_selectedCategory == 'Semua' || _selectedCategory == 'Pola Kombinasi') ...[
+                  _buildSectionHeader('2. Pola Kombinasi Utama'),
+                  const SizedBox(height: 8),
+                  _buildPatternCard(
+                    name: 'Chow (Urutan)',
+                    description: '3 ubin berurutan dalam suit yang sama (Contoh: 🀐 🀑 🀒 / 1s-2s-3s).',
+                    badge: 'Sequence',
+                  ),
+                  _buildPatternCard(
+                    name: 'Pung (Kembar 3)',
+                    description: '3 ubin identik sama persis (Contoh: 🀄 🀄 🀄 / Red-Red-Red).',
+                    badge: 'Triplet',
+                  ),
+                  _buildPatternCard(
+                    name: 'Kong (Kembar 4)',
+                    description: '4 ubin identik sama persis (Contoh: 🀀 🀀 🀀 🀀 / East-East-East-East).',
+                    badge: 'Quad',
+                  ),
+                  _buildPatternCard(
+                    name: 'Pair (Pasangan Mata)',
+                    description: '2 ubin identik untuk mengunci tangan menang (Contoh: 🀅 🀅 / Green-Green).',
+                    badge: 'Pair',
+                  ),
+                  const SizedBox(height: 20),
+                ],
+
+                // 3. Poin Pemula Category
+                if (_selectedCategory == 'Semua' || _selectedCategory == 'Poin Pemula') ...[
+                  _buildSectionHeader('3. Daftar Fan Pemula Paling Mudah'),
+                  const SizedBox(height: 8),
+                  _buildFanCard(
+                    name: 'All Simples (Tanyao)',
+                    fan: 1,
+                    detail: 'Gunakan ubin angka 2-8 saja tanpa ubin 1, 9, Angin, atau Naga.',
+                  ),
+                  _buildFanCard(
+                    name: 'Pung/Kong Dragon & Wind',
+                    fan: 1,
+                    detail: 'Kumpulkan 3/4 ubin Naga (Red/Green/White) atau Angin Timur.',
+                  ),
+                  _buildFanCard(
+                    name: 'All Pungs (Toitoi)',
+                    fan: 2,
+                    detail: 'Buat 4 kombinasi utama berupa ubin kembar (Pung/Kong).',
+                  ),
+                  _buildFanCard(
+                    name: 'Half Flush (Honitsu)',
+                    fan: 3,
+                    detail: 'Gunakan 1 suit saja ditambah ubin Naga/Angin.',
+                  ),
+                  _buildFanCard(
+                    name: 'Seven Pairs (Chiitoitsu)',
+                    fan: 4,
+                    detail: 'Susun 7 pasang ubin kembar di tangan.',
+                  ),
+                  _buildFanCard(
+                    name: 'Full Flush (Chinitsu)',
+                    fan: 6,
+                    detail: 'Gunakan 1 suit saja murni tanpa ubin Naga/Angin.',
+                  ),
+                ],
+              ],
+            ),
           ),
         ],
       ),
@@ -111,25 +231,40 @@ class CheatSheetScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildInfoCard({
+  Widget _buildUnicodeTileCard({
     required String title,
+    required String symbols,
     required String subtitle,
-    required IconData icon,
   }) {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: Icon(icon, color: AppColors.cyan),
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 14,
-          ),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              symbols,
+              style: const TextStyle(
+                fontSize: 22,
+                letterSpacing: 2,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+          ],
         ),
       ),
     );

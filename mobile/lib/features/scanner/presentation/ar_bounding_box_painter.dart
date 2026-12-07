@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../../core/models/tile_detection.dart';
 import '../../../core/theme/app_theme.dart';
@@ -18,9 +19,15 @@ class ArBoundingBoxPainter extends CustomPainter {
     final Color accentColor = isWinningHand ? AppColors.emerald : AppColors.cyan;
 
     final boxPaint = Paint()
+      ..color = accentColor.withValues(alpha: 0.6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+
+    final cornerPaint = Paint()
       ..color = accentColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5;
+      ..strokeWidth = 3.0
+      ..strokeCap = StrokeCap.round;
 
     final bgLabelPaint = Paint()
       ..color = AppColors.background.withValues(alpha: 0.85)
@@ -40,11 +47,30 @@ class ArBoundingBoxPainter extends CustomPainter {
         bbox.height * size.height,
       );
 
-      // Draw bounding box rectangle
+      // Draw main bounding box RRect
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect, const Radius.circular(6)),
         boxPaint,
       );
+
+      // Draw HUD Corner Brackets for Clean-Tech AR feel
+      final double bracketLen = min(12.0, min(rect.width, rect.height) * 0.3);
+
+      // Top-Left Corner
+      canvas.drawLine(rect.topLeft, rect.topLeft + Offset(bracketLen, 0), cornerPaint);
+      canvas.drawLine(rect.topLeft, rect.topLeft + Offset(0, bracketLen), cornerPaint);
+
+      // Top-Right Corner
+      canvas.drawLine(rect.topRight, rect.topRight + Offset(-bracketLen, 0), cornerPaint);
+      canvas.drawLine(rect.topRight, rect.topRight + Offset(0, bracketLen), cornerPaint);
+
+      // Bottom-Left Corner
+      canvas.drawLine(rect.bottomLeft, rect.bottomLeft + Offset(bracketLen, 0), cornerPaint);
+      canvas.drawLine(rect.bottomLeft, rect.bottomLeft + Offset(0, -bracketLen), cornerPaint);
+
+      // Bottom-Right Corner
+      canvas.drawLine(rect.bottomRight, rect.bottomRight + Offset(-bracketLen, 0), cornerPaint);
+      canvas.drawLine(rect.bottomRight, rect.bottomRight + Offset(0, -bracketLen), cornerPaint);
 
       // Label text preparation
       final confidencePercent = (detection.confidence * 100).round();
