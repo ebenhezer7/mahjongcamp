@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+pydantic
+ultralytics
+inference-sdk
+pillow
+numpy
+pytest
+httpx
+python-multipart
