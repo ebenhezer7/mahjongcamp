@@ -19,11 +19,15 @@ class ScannerState {
   final String? errorMessage;
   final Uint8List? imageBytes;
 
+  /// True bila gambar berasal dari Galeri (Mode Demo), false bila dari kamera live.
+  final bool isGalleryMode;
+
   const ScannerState({
     required this.status,
     this.result,
     this.errorMessage,
     this.imageBytes,
+    this.isGalleryMode = false,
   });
 
   ScannerState copyWith({
@@ -32,12 +36,15 @@ class ScannerState {
     String? errorMessage,
     Uint8List? imageBytes,
     bool clearImage = false,
+    bool clearResult = false,
+    bool? isGalleryMode,
   }) {
     return ScannerState(
       status: status ?? this.status,
-      result: result ?? this.result,
+      result: clearResult ? null : (result ?? this.result),
       errorMessage: errorMessage,
       imageBytes: clearImage ? null : (imageBytes ?? this.imageBytes),
+      isGalleryMode: isGalleryMode ?? this.isGalleryMode,
     );
   }
 }
@@ -52,10 +59,14 @@ class ScannerNotifier extends StateNotifier<ScannerState> {
     state = state.copyWith(status: ScannerStatus.scanning);
   }
 
-  Future<void> analyzeImageBytes(Uint8List bytes) async {
+  Future<void> analyzeImageBytes(
+    Uint8List bytes, {
+    bool isGalleryMode = false,
+  }) async {
     state = state.copyWith(
       status: ScannerStatus.analyzing,
       imageBytes: bytes,
+      isGalleryMode: isGalleryMode,
       errorMessage: null,
     );
 
@@ -66,10 +77,9 @@ class ScannerNotifier extends StateNotifier<ScannerState> {
         result: response,
       );
     } catch (e) {
-      final msg = e.toString().replaceFirst('Exception: ', '');
       state = state.copyWith(
         status: ScannerStatus.error,
-        errorMessage: msg,
+        errorMessage: e.toString(),
       );
     }
   }
@@ -82,7 +92,8 @@ class ScannerNotifier extends StateNotifier<ScannerState> {
     state = state.copyWith(
       status: ScannerStatus.idle,
       clearImage: true,
-      result: null,
+      clearResult: true,
+      isGalleryMode: false,
     );
   }
 }

@@ -136,7 +136,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
       final XFile? file = await _picker.pickImage(source: ImageSource.gallery);
       if (file != null) {
         final bytes = await file.readAsBytes();
-        ref.read(scannerProvider.notifier).analyzeImageBytes(bytes);
+        ref.read(scannerProvider.notifier).analyzeImageBytes(
+          bytes,
+          isGalleryMode: true,
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -157,7 +160,10 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
       try {
         final XFile photo = await _cameraController!.takePicture();
         final bytes = await photo.readAsBytes();
-        ref.read(scannerProvider.notifier).analyzeImageBytes(bytes);
+        ref.read(scannerProvider.notifier).analyzeImageBytes(
+          bytes,
+          isGalleryMode: false,
+        );
       } catch (e) {
         if (mounted && !_isAutoScanActive) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -318,7 +324,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           Positioned.fill(
             child: Container(
               color: Colors.black,
-              child: scannerState.imageBytes != null
+              child: scannerState.isGalleryMode &&
+                      scannerState.imageBytes != null
                   ? Image.memory(
                       scannerState.imageBytes!,
                       fit: BoxFit.cover,
@@ -408,11 +415,13 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                       Text(
                         scannerState.result != null
                             ? '${scannerState.result!.detections.length} Ubin Terdeteksi • ${scannerState.result!.inferenceMs.round()} ms'
-                            : (_isAutoScanActive
-                                ? 'Auto-Scan Aktif (Tiap 2 dtk)'
-                                : (_isCameraInitialized
-                                    ? 'Kamera Aktif • Siap Memindai'
-                                    : 'Mode Standby / Galeri')),
+                            : (scannerState.isGalleryMode
+                                ? 'Mode Demo Galeri'
+                                : (_isAutoScanActive
+                                    ? 'Auto-Scan Aktif (Tiap 2 dtk)'
+                                    : (_isCameraInitialized
+                                        ? 'Kamera Aktif • Siap Memindai'
+                                        : 'Mode Standby / Galeri'))),
                         style: const TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 12,
@@ -422,7 +431,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                     ],
                   ),
                 ),
-                if (scannerState.imageBytes != null) ...[
+                if (scannerState.isGalleryMode) ...[
                   const SizedBox(width: 8),
                   InkWell(
                     onTap: () {
@@ -441,7 +450,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                           Icon(Icons.videocam, size: 14, color: Colors.black),
                           SizedBox(width: 4),
                           Text(
-                            'Ke Kamera',
+                            'Kembali ke Kamera',
                             style: TextStyle(
                               color: Colors.black,
                               fontSize: 11,

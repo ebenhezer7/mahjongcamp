@@ -6,13 +6,23 @@ import 'package:http/http.dart' as http;
 import '../models/scan_and_score_response.dart';
 import 'inference_repository.dart';
 
+class InferenceException implements Exception {
+  final String message;
+  InferenceException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 class RemoteFastApiInference implements InferenceRepository {
   final String baseUrl;
   final http.Client _client;
+  final Duration timeoutDuration;
 
   RemoteFastApiInference({
     String? baseUrl,
     http.Client? client,
+    this.timeoutDuration = const Duration(seconds: 10),
   })  : baseUrl = baseUrl ??
             const String.fromEnvironment(
               'API_BASE_URL',
@@ -34,40 +44,38 @@ class RemoteFastApiInference implements InferenceRepository {
     );
 
     try {
-      final streamedResponse = await _client.send(request).timeout(
-            const Duration(seconds: 10),
-          );
+      final streamedResponse = await _client.send(request).timeout(timeoutDuration);
       final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 200) {
         final jsonMap = jsonDecode(response.body) as Map<String, dynamic>;
         return ScanAndScoreResponse.fromJson(jsonMap);
       } else if (response.statusCode == 400) {
+        String detail = 'Format gambar tidak valid.';
         try {
           final errBody = jsonDecode(response.body);
-          final detail = errBody['detail'] ?? 'Format gambar tidak valid.';
-          throw Exception('Gagal memproses gambar: $detail');
-        } catch (_) {
-          throw Exception('Format gambar tidak valid atau gagal diproses server.');
-        }
+          if (errBody is Map && errBody['detail'] != null) {
+            detail = errBody['detail'].toString();
+          }
+        } catch (_) {}
+        throw InferenceException('Gagal memproses gambar: $detail');
       } else {
-        throw Exception(
+        throw InferenceException(
           'Server mengembalikan status HTTP ${response.statusCode}. Periksa konfigurasi backend.',
         );
       }
     } on TimeoutException {
-      throw Exception(
-        'Koneksi ke server AI timeout (10 detik). Pastikan server backend FastAPI berjalan dan IP/URL sudah benar.',
+      throw InferenceException(
+        'Koneksi ke server AI timeout (${timeoutDuration.inSeconds} detik). Pastikan server backend FastAPI berjalan dan IP/URL sudah benar.',
       );
     } on SocketException {
-      throw Exception(
+      throw InferenceException(
         'Gagal terhubung ke server backend FastAPI. Periksa koneksi jaringan dan URL server ($baseUrl).',
       );
+    } on InferenceException {
+      rethrow;
     } catch (e) {
-      if (e.toString().contains('Exception:')) {
-        rethrow;
-      }
-      throw Exception('Kesalahan jaringan: $e');
+      throw InferenceException('Kesalahan jaringan: $e');
     }
   }
 }

@@ -63,7 +63,7 @@ void main() {
       expect(state.result!.scoring.isWinningHand, isTrue);
     });
 
-    test('2. HTTP 400 Bad Request error sets state to error with friendly message', () async {
+    test('2. HTTP 400 Bad Request error sets state to error with detail message', () async {
       final mockClient = MockClient((request) async {
         return http.Response(
           jsonEncode({'detail': 'Format gambar korup atau tidak valid.'}),
@@ -83,17 +83,19 @@ void main() {
 
       final state = notifier.state;
       expect(state.status, ScannerStatus.error);
-      expect(state.errorMessage, contains('Format gambar'));
+      expect(state.errorMessage, contains('Format gambar korup atau tidak valid.'));
     });
 
-    test('3. Server Timeout or Connection Refused sets state to error', () async {
+    test('3. Timeout sets state to error with timeout message', () async {
       final mockClient = MockClient((request) async {
-        throw Exception('Connection refused');
+        await Future.delayed(const Duration(milliseconds: 200));
+        return http.Response('{}', 200);
       });
 
       final repository = RemoteFastApiInference(
         baseUrl: 'http://localhost:8000',
         client: mockClient,
+        timeoutDuration: const Duration(milliseconds: 30),
       );
 
       final notifier = ScannerNotifier(repository: repository);
@@ -103,7 +105,7 @@ void main() {
 
       final state = notifier.state;
       expect(state.status, ScannerStatus.error);
-      expect(state.errorMessage, isNotNull);
+      expect(state.errorMessage, contains('timeout'));
     });
   });
 }
