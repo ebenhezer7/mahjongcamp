@@ -35,21 +35,28 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     _initializeCamera();
   }
 
+  bool _isInitializingCamera = false;
+
   Future<void> _initializeCamera() async {
+    if (_isInitializingCamera) return;
+    _isInitializingCamera = true;
     try {
       _cameras = await availableCameras();
       if (_cameras.isNotEmpty) {
-        _cameraController = CameraController(
+        final controller = CameraController(
           _cameras.first,
           ResolutionPreset.high,
           enableAudio: false,
         );
-        await _cameraController!.initialize();
+        await controller.initialize();
         if (mounted) {
           setState(() {
+            _cameraController = controller;
             _isCameraInitialized = true;
             _isCameraError = false;
           });
+        } else {
+          await controller.dispose();
         }
       } else {
         if (mounted) {
@@ -66,24 +73,27 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           _cameraErrorMessage = 'Kamera tidak tersedia atau izin ditolak: $e';
         });
       }
+    } finally {
+      _isInitializingCamera = false;
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final CameraController? controller = _cameraController;
-    if (controller == null || !controller.value.isInitialized) {
-      return;
-    }
-
     if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
       _stopAutoScan();
-      controller.dispose();
-      setState(() {
-        _isCameraInitialized = false;
-      });
+      final CameraController? controller = _cameraController;
+      _cameraController = null;
+      if (mounted) {
+        setState(() {
+          _isCameraInitialized = false;
+        });
+      }
+      controller?.dispose();
     } else if (state == AppLifecycleState.resumed) {
-      _initializeCamera();
+      if (!_isCameraInitialized && _cameraController == null && !_isInitializingCamera) {
+        _initializeCamera();
+      }
     }
   }
 
@@ -288,6 +298,12 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(activeTabIndexProvider, (previous, next) {
+      if (next != 0) {
+        _stopAutoScan();
+      }
+    });
+
     final scannerState = ref.watch(scannerProvider);
     final isWinning = scannerState.result?.scoring.isWinningHand ?? false;
 
@@ -335,7 +351,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                       scannerState.imageBytes != null
                   ? Image.memory(
                       scannerState.imageBytes!,
-                      fit: BoxFit.cover,
+                      fit: BoxFit.contain,
                     )
                   : (_isCameraInitialized && _cameraController != null)
                       ? CameraPreview(_cameraController!)
@@ -386,6 +402,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                 painter: ArBoundingBoxPainter(
                   detections: scannerState.result!.detections,
                   isWinningHand: isWinning,
+                  imageSize: scannerState.imageSize,
+                  fit: scannerState.isGalleryMode ? BoxFit.contain : BoxFit.cover,
                 ),
               ),
             ),

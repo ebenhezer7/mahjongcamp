@@ -1,10 +1,15 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:mahjongcamp_app/core/models/bounding_box.dart';
+import 'package:mahjongcamp_app/core/models/tile_detection.dart';
 import 'package:mahjongcamp_app/core/services/remote_fastapi_inference.dart';
+import 'package:mahjongcamp_app/features/scanner/presentation/ar_bounding_box_painter.dart';
 import 'package:mahjongcamp_app/features/scanner/providers/scanner_provider.dart';
 
 void main() {
@@ -144,6 +149,51 @@ void main() {
       expect(notifier.state.errorMessage, isNull);
       expect(notifier.state.imageBytes, isNull);
       expect(notifier.state.result, isNull);
+    });
+
+    test('6. ArBoundingBoxPainter correctly handles imageSize and BoxFit', () {
+      const detections = [
+        TileDetection(
+          code: '1s',
+          nameId: '1 Bambu',
+          shortLabel: '1S',
+          confidence: 0.95,
+          bbox: BoundingBox(x: 0.1, y: 0.2, width: 0.1, height: 0.2),
+        ),
+      ];
+
+      final painter1 = ArBoundingBoxPainter(
+        detections: detections,
+        isWinningHand: true,
+        imageSize: const Size(1920, 1080),
+        fit: BoxFit.contain,
+      );
+
+      final painter2 = ArBoundingBoxPainter(
+        detections: detections,
+        isWinningHand: true,
+        imageSize: const Size(1920, 1080),
+        fit: BoxFit.contain,
+      );
+
+      final painter3 = ArBoundingBoxPainter(
+        detections: detections,
+        isWinningHand: true,
+        imageSize: const Size(1920, 1080),
+        fit: BoxFit.cover,
+      );
+
+      expect(painter1.shouldRepaint(painter2), isFalse);
+      expect(painter1.shouldRepaint(painter3), isTrue);
+    });
+
+    test('7. activeTabIndexProvider manages current tab state', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      expect(container.read(activeTabIndexProvider), 0);
+      container.read(activeTabIndexProvider.notifier).state = 1;
+      expect(container.read(activeTabIndexProvider), 1);
     });
   });
 }

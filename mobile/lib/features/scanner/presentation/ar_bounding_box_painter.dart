@@ -6,15 +6,28 @@ import '../../../core/theme/app_theme.dart';
 class ArBoundingBoxPainter extends CustomPainter {
   final List<TileDetection> detections;
   final bool isWinningHand;
+  final Size? imageSize;
+  final BoxFit fit;
 
   ArBoundingBoxPainter({
     required this.detections,
     this.isWinningHand = false,
+    this.imageSize,
+    this.fit = BoxFit.cover,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     if (detections.isEmpty) return;
+
+    Rect contentRect = Rect.fromLTWH(0, 0, size.width, size.height);
+    if (imageSize != null && imageSize!.width > 0 && imageSize!.height > 0) {
+      final FittedSizes fitted = applyBoxFit(fit, imageSize!, size);
+      final Size destinationSize = fitted.destination;
+      final double dx = (size.width - destinationSize.width) / 2.0;
+      final double dy = (size.height - destinationSize.height) / 2.0;
+      contentRect = Rect.fromLTWH(dx, dy, destinationSize.width, destinationSize.height);
+    }
 
     final Color accentColor = isWinningHand ? AppColors.emerald : AppColors.cyan;
 
@@ -41,10 +54,10 @@ class ArBoundingBoxPainter extends CustomPainter {
     for (final detection in detections) {
       final bbox = detection.bbox;
       final rect = Rect.fromLTWH(
-        bbox.x * size.width,
-        bbox.y * size.height,
-        bbox.width * size.width,
-        bbox.height * size.height,
+        contentRect.left + bbox.x * contentRect.width,
+        contentRect.top + bbox.y * contentRect.height,
+        bbox.width * contentRect.width,
+        bbox.height * contentRect.height,
       );
 
       // Draw main bounding box RRect
@@ -124,6 +137,9 @@ class ArBoundingBoxPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant ArBoundingBoxPainter oldDelegate) {
-    return oldDelegate.detections != detections || oldDelegate.isWinningHand != isWinningHand;
+    return oldDelegate.detections != detections ||
+        oldDelegate.isWinningHand != isWinningHand ||
+        oldDelegate.imageSize != imageSize ||
+        oldDelegate.fit != fit;
   }
 }
