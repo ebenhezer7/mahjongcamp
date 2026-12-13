@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import '../models/scan_and_score_response.dart';
 import 'inference_repository.dart';
 
@@ -42,6 +43,7 @@ class RemoteFastApiInference implements InferenceRepository {
         'file',
         imageBytes,
         filename: 'scan_input.jpg',
+        contentType: MediaType('image', 'jpeg'),
       ),
     );
 
@@ -62,6 +64,18 @@ class RemoteFastApiInference implements InferenceRepository {
         } catch (_) {}
         throw InferenceException('Gagal memproses gambar: $detail');
       } else {
+        String detail = '';
+        try {
+          final errBody = jsonDecode(response.body);
+          if (errBody is Map && errBody['detail'] != null) {
+            detail = errBody['detail'].toString();
+          }
+        } catch (_) {}
+        if (detail.isNotEmpty) {
+          throw InferenceException(
+            'Server error (HTTP ${response.statusCode}): $detail',
+          );
+        }
         throw InferenceException(
           'Server mengembalikan status HTTP ${response.statusCode}. Periksa konfigurasi backend.',
         );

@@ -271,6 +271,42 @@ void main() {
       expect(state.imageBytes, equals(dummyBytes));
       expect(state.status, ScannerStatus.resultReady);
     });
+
+    test('9. RemoteFastApiInference sends MultipartFile with image/jpeg contentType', () async {
+      late String capturedMultipartBody;
+      final mockClient = MockClient((request) async {
+        capturedMultipartBody = latin1.decode(request.bodyBytes);
+        return http.Response(
+          jsonEncode({
+            'inference_ms': 50.0,
+            'detections': [],
+            'scoring': {
+              'status': 'incomplete_hand',
+              'is_winning_hand': false,
+              'total_fan': 0,
+              'melds': [],
+              'bonus_tiles': [],
+              'fan_breakdown': [],
+              'summary_explanation': 'Ubin belum lengkap'
+            }
+          }),
+          200,
+        );
+      });
+
+      final repository = RemoteFastApiInference(
+        baseUrl: 'http://localhost:8000',
+        client: mockClient,
+      );
+
+      final dummyBytes = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xD9]);
+      await repository.scanAndScoreImage(dummyBytes);
+
+      final normalizedBody = capturedMultipartBody.toLowerCase();
+      expect(normalizedBody, contains('name="file"'));
+      expect(normalizedBody, contains('filename="scan_input.jpg"'));
+      expect(normalizedBody, contains('content-type: image/jpeg'));
+    });
   });
 }
 

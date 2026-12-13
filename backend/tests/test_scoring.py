@@ -174,3 +174,30 @@ def test_11_physical_max_copies_exceeded():
     assert result.status == HandValidationStatus.INVALID_COMBINATION
     assert result.is_winning_hand is False
     assert "melebihi batas fisik" in result.summary_explanation
+
+def test_12_partial_melds_and_beginner_hints():
+    # < 14 ubin: 1 Chow (1s,2s,3s) + 1 Pung (east x3) + 1 Pair (red x2) + 2p,3p (peluang Chow) + 5m,7m (kanchan)
+    tiles = [
+        "1s", "2s", "3s",
+        "east", "east", "east",
+        "red", "red",
+        "2p", "3p",
+        "5m", "7m"
+    ]
+    result = scoring_engine.score_hand(tiles)
+    assert result.status == HandValidationStatus.INCOMPLETE_HAND
+    assert result.is_winning_hand is False
+    assert result.total_fan == 0
+
+    meld_types = {m.type for m in result.melds}
+    assert "chow" in meld_types
+    assert "pung" in meld_types
+    assert "pair" in meld_types
+
+    hint_items = [item for item in result.fan_breakdown if item.name == "Saran Kombinasi Pemula"]
+    assert len(hint_items) == 1
+    assert hint_items[0].fan == 0
+    assert "Naga Merah" in hint_items[0].beginner_explanation
+    assert "2p + 3p" in hint_items[0].beginner_explanation
+    assert "5m + 7m" in hint_items[0].beginner_explanation
+    assert "Saran pemula" in result.summary_explanation

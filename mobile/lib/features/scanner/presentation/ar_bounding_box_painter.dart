@@ -1,20 +1,135 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../../../core/models/scoring_result.dart';
 import '../../../core/models/tile_detection.dart';
 import '../../../core/theme/app_theme.dart';
 
 class ArBoundingBoxPainter extends CustomPainter {
   final List<TileDetection> detections;
   final bool isWinningHand;
+  final ScoringResult? scoring;
   final Size? imageSize;
   final BoxFit fit;
 
   ArBoundingBoxPainter({
     required this.detections,
     this.isWinningHand = false,
+    this.scoring,
     this.imageSize,
     this.fit = BoxFit.cover,
   });
+
+  List<Color> _computeTileColors() {
+    if (scoring == null) {
+      final fallback = isWinningHand ? AppColors.emerald : AppColors.cyan;
+      return List<Color>.filled(detections.length, fallback);
+    }
+
+    final emeraldCounts = <String, int>{};
+    final amberCounts = <String, int>{};
+
+    for (final meld in scoring!.melds) {
+      final type = meld.type.toLowerCase();
+      final isValidMeld = scoring!.isWinningHand ||
+          type == 'chow' ||
+          type == 'pung' ||
+          type == 'kong' ||
+          type == 'bonus';
+
+      if (isValidMeld) {
+        for (final tile in meld.tiles) {
+          final code = tile.trim().toLowerCase();
+          emeraldCounts[code] = (emeraldCounts[code] ?? 0) + 1;
+        }
+      } else if (type == 'pair') {
+        for (final tile in meld.tiles) {
+          final code = tile.trim().toLowerCase();
+          amberCounts[code] = (amberCounts[code] ?? 0) + 1;
+        }
+      }
+    }
+
+    // Hitung sisa ubin di luar meld/pair yang sudah tercatat untuk deteksi peluang Chow (Amber)
+    final remainingCounts = <String, int>{};
+    for (final det in detections) {
+      final code = det.code.trim().toLowerCase();
+      remainingCounts[code] = (remainingCounts[code] ?? 0) + 1;
+    }
+
+    void subtractFromRemaining(Map<String, int> source) {
+      source.forEach((code, count) {
+        final cur = remainingCounts[code] ?? 0;
+        final next = cur - count;
+        if (next <= 0) {
+          remainingCounts.remove(code);
+        } else {
+          remainingCounts[code] = next;
+        }
+      });
+    }
+
+    subtractFromRemaining(emeraldCounts);
+    subtractFromRemaining(amberCounts);
+
+    // Deteksi pasangan angka berurutan / berjarak 1 (peluang Chow) pada sisa ubin
+    for (final suit in ['p', 's', 'm']) {
+      final ranks = <int>[];
+      remainingCounts.forEach((code, count) {
+        if (code.length == 2 && code[1] == suit) {
+          final rank = int.tryParse(code[0]);
+          if (rank != null) {
+            for (int k = 0; k < count; k++) {
+              ranks.add(rank);
+            }
+          }
+        }
+      });
+      ranks.sort();
+      final used = <int>{};
+      for (int i = 0; i < ranks.length; i++) {
+        if (used.contains(i)) continue;
+        final r = ranks[i];
+        int? matchIdx;
+        for (int j = i + 1; j < ranks.length; j++) {
+          if (!used.contains(j) && ranks[j] == r + 1) {
+            matchIdx = j;
+            break;
+          }
+        }
+        if (matchIdx == null) {
+          for (int j = i + 1; j < ranks.length; j++) {
+            if (!used.contains(j) && ranks[j] == r + 2) {
+              matchIdx = j;
+              break;
+            }
+          }
+        }
+        if (matchIdx != null) {
+          used.add(i);
+          used.add(matchIdx);
+          final c1 = '${ranks[i]}$suit';
+          final c2 = '${ranks[matchIdx]}$suit';
+          amberCounts[c1] = (amberCounts[c1] ?? 0) + 1;
+          amberCounts[c2] = (amberCounts[c2] ?? 0) + 1;
+        }
+      }
+    }
+
+    final colors = <Color>[];
+    for (final det in detections) {
+      final code = det.code.trim().toLowerCase();
+      if ((emeraldCounts[code] ?? 0) > 0) {
+        emeraldCounts[code] = emeraldCounts[code]! - 1;
+        colors.add(AppColors.emerald);
+      } else if ((amberCounts[code] ?? 0) > 0) {
+        amberCounts[code] = amberCounts[code]! - 1;
+        colors.add(AppColors.amber);
+      } else {
+        colors.add(AppColors.cyan);
+      }
+    }
+    return colors;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -29,29 +144,32 @@ class ArBoundingBoxPainter extends CustomPainter {
       contentRect = Rect.fromLTWH(dx, dy, destinationSize.width, destinationSize.height);
     }
 
-    final Color accentColor = isWinningHand ? AppColors.emerald : AppColors.cyan;
-
-    final boxPaint = Paint()
-      ..color = accentColor.withValues(alpha: 0.6)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-
-    final cornerPaint = Paint()
-      ..color = accentColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.0
-      ..strokeCap = StrokeCap.round;
+    final tileColors = _computeTileColors();
 
     final bgLabelPaint = Paint()
-      ..color = AppColors.background.withValues(alpha: 0.85)
+      ..color = AppColors.background.withValues(alpha: 0.9)
       ..style = PaintingStyle.fill;
 
-    final borderLabelPaint = Paint()
-      ..color = AppColors.border
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
+    for (int i = 0; i < detections.length; i++) {
+      final detection = detections[i];
+      final accentColor = tileColors[i];
 
-    for (final detection in detections) {
+      final boxPaint = Paint()
+        ..color = accentColor.withValues(alpha: 0.7)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.75;
+
+      final cornerPaint = Paint()
+        ..color = accentColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.0
+        ..strokeCap = StrokeCap.round;
+
+      final borderLabelPaint = Paint()
+        ..color = accentColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2;
+
       final bbox = detection.bbox;
       final rect = Rect.fromLTWH(
         contentRect.left + bbox.x * contentRect.width,
@@ -139,6 +257,7 @@ class ArBoundingBoxPainter extends CustomPainter {
   bool shouldRepaint(covariant ArBoundingBoxPainter oldDelegate) {
     return oldDelegate.detections != detections ||
         oldDelegate.isWinningHand != isWinningHand ||
+        oldDelegate.scoring != scoring ||
         oldDelegate.imageSize != imageSize ||
         oldDelegate.fit != fit;
   }

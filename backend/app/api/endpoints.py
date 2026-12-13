@@ -12,7 +12,7 @@ router = APIRouter()
 
 def validate_image_content_type(file: UploadFile) -> None:
     if file.content_type:
-        ct = file.content_type.lower().strip()
+        ct = file.content_type.split(";")[0].lower().strip()
         if not (ct.startswith("image/") or ct == "application/octet-stream"):
             raise HTTPException(status_code=400, detail="File uploaded must be an image")
 
@@ -25,6 +25,8 @@ async def detect_tiles(file: UploadFile = File(...)):
         detections, inference_ms = detector_service.detect_tiles(contents)
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
+    except RuntimeError as re:
+        raise HTTPException(status_code=503, detail=str(re))
 
     return DetectionResponse(
         inference_ms=inference_ms,
@@ -45,6 +47,8 @@ async def scan_and_score(file: UploadFile = File(...)):
         detections, inference_ms = detector_service.detect_tiles(contents)
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
+    except RuntimeError as re:
+        raise HTTPException(status_code=503, detail=str(re))
 
     tile_codes = [d.code for d in detections]
     scoring_res = scoring_engine.score_hand(tile_codes)

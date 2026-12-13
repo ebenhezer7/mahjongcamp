@@ -53,20 +53,42 @@ class MahjongScoringEngine:
 
         # 3. Check tile count boundaries
         if total_main_count < 14:
-            return ScoringResult(
-                status=HandValidationStatus.INCOMPLETE_HAND,
-                is_winning_hand=False,
-                total_fan=len(bonus_tiles),
-                melds=[],
-                bonus_tiles=bonus_tiles,
-                fan_breakdown=[
+            partial_melds, hints = self._extract_partial_melds_and_hints(tile_counts)
+            if bonus_tiles:
+                partial_melds.append(MeldGroup(type="bonus", tiles=bonus_tiles))
+
+            fan_items: List[FanBreakdownItem] = []
+            if bonus_tiles:
+                fan_items.append(
                     FanBreakdownItem(
                         name="Ubin Bunga/Musim",
                         fan=len(bonus_tiles),
                         beginner_explanation=f"Mendapatkan +{len(bonus_tiles)} Fan dari ubin bunga atau musim bonus."
                     )
-                ] if bonus_tiles else [],
-                summary_explanation=f"Ubin utama belum lengkap ({total_main_count}/14 ubin). Tambahkan {14 - total_main_count} ubin lagi untuk membentuk kombinasi menang!"
+                )
+            if hints:
+                fan_items.append(
+                    FanBreakdownItem(
+                        name="Saran Kombinasi Pemula",
+                        fan=0,
+                        beginner_explanation=" • ".join(hints)
+                    )
+                )
+
+            summary = f"Ubin utama belum lengkap ({total_main_count}/14 ubin)."
+            if hints:
+                summary += f" Saran pemula: {'; '.join(hints[:3])}."
+            else:
+                summary += f" Tambahkan {14 - total_main_count} ubin lagi untuk membentuk kombinasi menang!"
+
+            return ScoringResult(
+                status=HandValidationStatus.INCOMPLETE_HAND,
+                is_winning_hand=False,
+                total_fan=len(bonus_tiles),
+                melds=partial_melds,
+                bonus_tiles=bonus_tiles,
+                fan_breakdown=fan_items,
+                summary_explanation=summary
             )
 
         if total_main_count > 18:
@@ -94,14 +116,40 @@ class MahjongScoringEngine:
             is_seven_pairs = True
 
         if melds is None:
+            partial_melds, hints = self._extract_partial_melds_and_hints(tile_counts)
+            if bonus_tiles:
+                partial_melds.append(MeldGroup(type="bonus", tiles=bonus_tiles))
+
+            fan_items = []
+            if bonus_tiles:
+                fan_items.append(
+                    FanBreakdownItem(
+                        name="Ubin Bunga/Musim",
+                        fan=len(bonus_tiles),
+                        beginner_explanation=f"Mendapatkan +{len(bonus_tiles)} Fan dari ubin bunga atau musim bonus."
+                    )
+                )
+            if hints:
+                fan_items.append(
+                    FanBreakdownItem(
+                        name="Saran Kombinasi Pemula",
+                        fan=0,
+                        beginner_explanation=" • ".join(hints)
+                    )
+                )
+
+            summary = "Susunan ubin belum membentuk kombinasi menang yang sah (4 Melds + 1 Pasang atau 7 Pasang)."
+            if hints:
+                summary += f" Saran pemula: {'; '.join(hints[:3])}."
+
             return ScoringResult(
                 status=HandValidationStatus.INVALID_COMBINATION,
                 is_winning_hand=False,
-                total_fan=0,
-                melds=[],
+                total_fan=len(bonus_tiles),
+                melds=partial_melds,
                 bonus_tiles=bonus_tiles,
-                fan_breakdown=[],
-                summary_explanation="Susunan ubin tidak membentuk kombinasi menang yang sah (4 Melds + 1 Pasang atau 7 Pasang)."
+                fan_breakdown=fan_items,
+                summary_explanation=summary
             )
 
         # 5. Calculate Fan items
@@ -218,6 +266,140 @@ class MahjongScoringEngine:
             fan_breakdown=fan_items,
             summary_explanation=f"Selamat! Tangan menang yang valid! Total nilai: {total_fan} Fan."
         )
+
+    def _extract_partial_melds_and_hints(
+        self, tile_counts: Counter
+    ) -> Tuple[List[MeldGroup], List[str]]:
+        """
+        Ekstrak kombinasi parsial yang sudah terbentuk (kong, pung, chow, pair)
+        dan deteksi peluang pasangan/urutan untuk saran pemula.
+        """
+        if not tile_counts:
+            return [], []
+
+        sorted_keys = sorted(tile_counts.keys())
+        best_melds, remaining = self._find_best_partial_melds(Counter(tile_counts), sorted_keys, 0)
+
+        melds: List[MeldGroup] = list(best_melds)
+        hints: List[str] = []
+
+        # Ekstrak pasangan identik (pair) dari sisa ubin yang belum masuk meld 3/4 ubin
+        for tile in sorted(remaining.keys()):
+            while remaining[tile] >= 2:
+                melds.append(MeldGroup(type="pair", tiles=[tile, tile]))
+                remaining[tile] -= 2
+                info = get_tile_info(tile)
+                hints.append(
+                    f"Sepasang {info['name_id']} ({tile}): butuh 1 lagi untuk jadi Pung"
+                )
+
+        # Deteksi peluang urutan (hampir Chow) dari sisa ubin tunggal per suit
+        suited_ranks: Dict[str, List[int]] = {"p": [], "s": [], "m": []}
+        for tile, count in remaining.items():
+            if count > 0 and len(tile) == 2 and tile[0].isdigit() and tile[1] in suited_ranks:
+                suited_ranks[tile[1]].append(int(tile[0]))
+
+        for suit, ranks in suited_ranks.items():
+            ranks.sort()
+            used_indices = set()
+            for i, r in enumerate(ranks):
+                if i in used_indices:
+                    continue
+                # Cek 2 ubin berurutan (r, r+1)
+                next_idx = next(
+                    (j for j in range(i + 1, len(ranks)) if j not in used_indices and ranks[j] == r + 1),
+                    None
+                )
+                if next_idx is not None:
+                    used_indices.add(i)
+                    used_indices.add(next_idx)
+                    t1 = f"{r}{suit}"
+                    t2 = f"{r + 1}{suit}"
+                    if r == 1:
+                        hints.append(f"Pasangkan {t1} + {t2}: butuh 3{suit} untuk jadi Chow")
+                    elif r == 8:
+                        hints.append(f"Pasangkan {t1} + {t2}: butuh 7{suit} untuk jadi Chow")
+                    else:
+                        hints.append(
+                            f"Pasangkan {t1} + {t2}: butuh {r - 1}{suit} atau {r + 2}{suit} untuk jadi Chow"
+                        )
+                    continue
+
+                # Cek 2 ubin berjarak 1 angka (r, r+2 -> kanchan)
+                gap_idx = next(
+                    (j for j in range(i + 1, len(ranks)) if j not in used_indices and ranks[j] == r + 2),
+                    None
+                )
+                if gap_idx is not None:
+                    used_indices.add(i)
+                    used_indices.add(gap_idx)
+                    t1 = f"{r}{suit}"
+                    t2 = f"{r + 2}{suit}"
+                    hints.append(
+                        f"Pasangkan {t1} + {t2}: butuh {r + 1}{suit} untuk jadi Chow"
+                    )
+
+        return melds, hints
+
+    def _find_best_partial_melds(
+        self, counts: Counter, sorted_keys: List[str], idx: int
+    ) -> Tuple[List[MeldGroup], Counter]:
+        while idx < len(sorted_keys) and counts[sorted_keys[idx]] <= 0:
+            idx += 1
+
+        if idx >= len(sorted_keys):
+            return [], Counter(counts)
+
+        tile = sorted_keys[idx]
+        best_melds: List[MeldGroup] = []
+        best_rem = Counter(counts)
+        best_score = (0, 0)  # (total tiles used in melds, number of melds)
+
+        def consider_candidate(cand_melds: List[MeldGroup], cand_rem: Counter) -> None:
+            nonlocal best_melds, best_rem, best_score
+            tiles_used = sum(len(m.tiles) for m in cand_melds)
+            score = (tiles_used, len(cand_melds))
+            if score > best_score:
+                best_score = score
+                best_melds = cand_melds
+                best_rem = cand_rem
+
+        # Opsi 1: Kong (4 identik)
+        if counts[tile] >= 4:
+            counts[tile] -= 4
+            sub_melds, sub_rem = self._find_best_partial_melds(counts, sorted_keys, idx)
+            consider_candidate([MeldGroup(type="kong", tiles=[tile, tile, tile, tile])] + sub_melds, sub_rem)
+            counts[tile] += 4
+
+        # Opsi 2: Pung (3 identik)
+        if counts[tile] >= 3:
+            counts[tile] -= 3
+            sub_melds, sub_rem = self._find_best_partial_melds(counts, sorted_keys, idx)
+            consider_candidate([MeldGroup(type="pung", tiles=[tile, tile, tile])] + sub_melds, sub_rem)
+            counts[tile] += 3
+
+        # Opsi 3: Chow (3 berurutan)
+        if len(tile) == 2 and tile[0].isdigit():
+            num = int(tile[0])
+            suit_char = tile[1]
+            if num <= 7:
+                t2 = f"{num + 1}{suit_char}"
+                t3 = f"{num + 2}{suit_char}"
+                if counts.get(t2, 0) > 0 and counts.get(t3, 0) > 0:
+                    counts[tile] -= 1
+                    counts[t2] -= 1
+                    counts[t3] -= 1
+                    sub_melds, sub_rem = self._find_best_partial_melds(counts, sorted_keys, idx)
+                    consider_candidate([MeldGroup(type="chow", tiles=[tile, t2, t3])] + sub_melds, sub_rem)
+                    counts[tile] += 1
+                    counts[t2] += 1
+                    counts[t3] += 1
+
+        # Opsi 4: Lewati tile ini sebagai starter meld
+        skip_melds, skip_rem = self._find_best_partial_melds(counts, sorted_keys, idx + 1)
+        consider_candidate(skip_melds, skip_rem)
+
+        return best_melds, best_rem
 
     def _try_seven_pairs(self, counts: Counter) -> Optional[List[MeldGroup]]:
         total_tiles = sum(counts.values())

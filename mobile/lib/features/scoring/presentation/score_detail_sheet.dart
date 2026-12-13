@@ -134,7 +134,10 @@ class ScoreDetailSheet extends StatelessWidget {
             const SizedBox(height: 16),
 
             // Total Fan Badge
-            if (scoring.isWinningHand)
+            if (scoring.isWinningHand ||
+                scoring.totalFan > 0 ||
+                scoring.melds.isNotEmpty ||
+                scoring.fanBreakdown.isNotEmpty)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -152,7 +155,7 @@ class ScoreDetailSheet extends StatelessWidget {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.primary,
+                      color: scoring.isWinningHand ? AppColors.primary : AppColors.amber,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -193,14 +196,17 @@ class ScoreDetailSheet extends StatelessWidget {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.15),
+                            color: (item.fan > 0 ? AppColors.primary : AppColors.amber)
+                                .withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: AppColors.primary),
+                            border: Border.all(
+                              color: item.fan > 0 ? AppColors.primary : AppColors.amber,
+                            ),
                           ),
                           child: Text(
-                            '+${item.fan} Fan',
-                            style: const TextStyle(
-                              color: AppColors.primary,
+                            item.fan > 0 ? '+${item.fan} Fan' : 'Saran',
+                            style: TextStyle(
+                              color: item.fan > 0 ? AppColors.primary : AppColors.amber,
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
                             ),

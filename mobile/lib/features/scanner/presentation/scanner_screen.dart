@@ -539,86 +539,165 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                 painter: ArBoundingBoxPainter(
                   detections: scannerState.result!.detections,
                   isWinningHand: isWinning,
+                  scoring: scannerState.result!.scoring,
                   imageSize: scannerState.imageSize,
                   fit: scannerState.isGalleryMode ? BoxFit.contain : BoxFit.cover,
                 ),
               ),
             ),
 
-          // Top Status Pill (Shows detection tile count & inference time)
+          // Top Non-Blocking Area (Status Pill + Beginner Tips / Error Banner)
           Positioned(
-            top: 16,
-            left: 20,
-            right: 20,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            top: 12,
+            left: 16,
+            right: 16,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.darkSurface.withValues(alpha: 0.88),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.softEmerald),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                         decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: scannerState.result != null
-                              ? (isWinning ? AppColors.emerald : AppColors.softEmerald)
-                              : (_isAutoScanActive ? AppColors.emerald : AppColors.amber),
+                          color: AppColors.darkSurface.withValues(alpha: 0.88),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: scannerState.result != null
+                                ? (isWinning ? AppColors.emerald : AppColors.softEmerald)
+                                : AppColors.softEmerald,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: scannerState.result != null
+                                    ? (isWinning ? AppColors.emerald : AppColors.amber)
+                                    : (_isAutoScanActive ? AppColors.emerald : AppColors.amber),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                scannerState.result != null
+                                    ? '${scannerState.result!.detections.length} Ubin • ${scannerState.result!.inferenceMs.round()} ms'
+                                    : (scannerState.isGalleryMode
+                                        ? 'Mode Galeri'
+                                        : (_isAutoScanActive
+                                            ? 'Auto-Scan Aktif (2 dtk)'
+                                            : (_isCameraInitialized
+                                                ? 'Kamera Aktif • Siap Memindai'
+                                                : 'Mode Standby / Galeri'))),
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
+                    ),
+                    if (scannerState.isGalleryMode) ...[
                       const SizedBox(width: 8),
-                      Text(
-                        scannerState.result != null
-                            ? '${scannerState.result!.detections.length} Ubin Terdeteksi • ${scannerState.result!.inferenceMs.round()} ms'
-                            : (scannerState.isGalleryMode
-                                ? 'Mode Demo Galeri'
-                                : (_isAutoScanActive
-                                    ? 'Auto-Scan Aktif (Tiap 2 dtk)'
-                                    : (_isCameraInitialized
-                                        ? 'Kamera Aktif • Siap Memindai'
-                                        : 'Mode Standby / Galeri'))),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
+                      InkWell(
+                        onTap: () {
+                          _stopAutoScan();
+                          ref.read(scannerProvider.notifier).returnToCameraView();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: AppColors.darkSurface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: AppColors.primary),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.videocam, size: 14, color: Colors.white),
+                              SizedBox(width: 4),
+                              Text(
+                                'Kamera',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
-                  ),
+                  ],
                 ),
-                if (scannerState.isGalleryMode) ...[
-                  const SizedBox(width: 8),
-                  InkWell(
-                    onTap: () {
-                      _stopAutoScan();
-                      ref.read(scannerProvider.notifier).returnToCameraView();
-                    },
+                if (scannerState.status == ScannerStatus.error) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.rose.withValues(alpha: 0.94),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      scannerState.errorMessage ?? 'Gagal melakukan inferensi',
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ),
+                ] else if (scannerState.result != null &&
+                    scannerState.result!.scoring.summaryExplanation.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  GestureDetector(
+                    key: const Key('beginner_tips_banner'),
+                    onTap: _showScoreDetail,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                       decoration: BoxDecoration(
-                        color: AppColors.darkSurface,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.primary),
+                        color: isWinning
+                            ? AppColors.emerald.withValues(alpha: 0.94)
+                            : AppColors.darkSurface.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isWinning ? Colors.white.withValues(alpha: 0.4) : AppColors.amber,
+                          width: 1.2,
+                        ),
                       ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
+                      child: Row(
                         children: [
-                          Icon(Icons.videocam, size: 14, color: Colors.white),
-                          SizedBox(width: 4),
-                          Text(
-                            'Kembali ke Kamera',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
+                          Icon(
+                            isWinning ? Icons.emoji_events : Icons.lightbulb_outline,
+                            color: isWinning ? Colors.white : AppColors.amber,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              scannerState.result!.scoring.summaryExplanation,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.chevron_right,
+                            color: Colors.white70,
+                            size: 18,
                           ),
                         ],
                       ),
@@ -629,152 +708,169 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             ),
           ),
 
-          // Analyzing Loading Overlay
+          // Analyzing Loading Indicator (Bottom/Top Pill style, keeping center unobstructed)
           if (scannerState.status == ScannerStatus.analyzing)
-            Container(
-              color: AppColors.darkSurface.withValues(alpha: 0.75),
-              child: const Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(color: AppColors.primary),
-                    SizedBox(height: 16),
-                    Text(
-                      'Menganalisis Ubin & Menghitung Skor AR...',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-          // Error Overlay Banner
-          if (scannerState.status == ScannerStatus.error)
             Positioned(
-              top: 70,
-              left: 16,
-              right: 16,
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.rose,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  scannerState.errorMessage ?? 'Gagal melakukan inferensi',
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                ),
-              ),
-            ),
-
-          // Floating Win Banner (High-contrast Emerald banner when isWinningHand == true)
-          if (isWinning)
-            Positioned(
-              left: 20,
-              right: 20,
+              left: 24,
+              right: 24,
               bottom: 96,
-              child: GestureDetector(
-                onTap: _showScoreDetail,
+              child: Center(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
-                    color: AppColors.emerald,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.emerald.withValues(alpha: 0.4),
-                        blurRadius: 10,
-                        spreadRadius: 2,
-                      ),
-                    ],
+                    color: AppColors.darkSurface.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: AppColors.primary),
                   ),
-                  child: Row(
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.emoji_events, color: Colors.white, size: 24),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'MENANG! Total ${scannerState.result!.scoring.totalFan} Fan • Ketuk untuk Rincian',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: AppColors.primary,
                         ),
                       ),
-                      const Icon(Icons.arrow_forward_ios, color: Colors.white, size: 16),
+                      SizedBox(width: 10),
+                      Text(
+                        'Menganalisis Ubin & Skor...',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
             ),
 
-          // Bottom Control Action Bar
+          // Bottom Control Action Bar: [Tombol Pindai (Kiri)] + [Total Skor Badge (Kanan)]
           Positioned(
-            left: 20,
-            right: 20,
-            bottom: 30,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            left: 16,
+            right: 16,
+            bottom: 24,
+            child: Row(
               children: [
-                if (scannerState.result != null && !isWinning)
-                  ElevatedButton.icon(
-                    onPressed: _showScoreDetail,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.darkSurface.withValues(alpha: 0.9),
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: AppColors.softEmerald),
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: ElevatedButton.icon(
+                      key: const Key('scan_action_button'),
+                      onPressed: scannerState.status == ScannerStatus.analyzing
+                          ? null
+                          : (scannerState.isGalleryMode && scannerState.imageBytes != null
+                              ? () {
+                                  ref.read(scannerProvider.notifier).analyzeImageBytes(
+                                        scannerState.imageBytes!,
+                                        isGalleryMode: true,
+                                      );
+                                }
+                              : _captureAndScan),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.5),
+                        foregroundColor: Colors.white,
+                        elevation: 4,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                       ),
-                    ),
-                    icon: const Icon(Icons.analytics, color: AppColors.softEmerald),
-                    label: Text(
-                      'Lihat Rincian Skor (${scannerState.result!.scoring.totalFan} Fan)',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      icon: Icon(
+                        scannerState.isGalleryMode && scannerState.imageBytes != null
+                            ? Icons.sync
+                            : Icons.qr_code_scanner,
+                      ),
+                      label: Text(
+                        scannerState.isGalleryMode && scannerState.imageBytes != null
+                            ? 'Pindai Foto Ini'
+                            : 'Pindai Ubin',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
                     ),
                   ),
-                if (scannerState.result != null && !isWinning)
-                  const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (scannerState.isGalleryMode && scannerState.imageBytes != null)
-                      FloatingActionButton.extended(
-                        onPressed: scannerState.status == ScannerStatus.analyzing
-                            ? null
-                            : () {
-                                ref.read(scannerProvider.notifier).analyzeImageBytes(
-                                      scannerState.imageBytes!,
-                                      isGalleryMode: true,
-                                    );
-                              },
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        icon: const Icon(Icons.sync),
-                        label: const Text(
-                          'Pindai Foto Ini',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(width: 12),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: const Key('total_score_badge'),
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: scannerState.result != null
+                        ? _showScoreDetail
+                        : () {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Pindai ubin terlebih dahulu untuk melihat rincian skor.'),
+                                duration: Duration(seconds: 2),
+                              ),
+                            );
+                          },
+                    child: Container(
+                      height: 52,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: isWinning
+                            ? AppColors.emerald
+                            : AppColors.darkSurface.withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: scannerState.result == null
+                              ? AppColors.border.withValues(alpha: 0.4)
+                              : (isWinning ? Colors.white.withValues(alpha: 0.6) : AppColors.amber),
+                          width: 1.5,
                         ),
-                      )
-                    else
-                      FloatingActionButton.extended(
-                        onPressed: scannerState.status == ScannerStatus.analyzing
-                            ? null
-                            : _captureAndScan,
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        icon: const Icon(Icons.qr_code_scanner),
-                        label: const Text(
-                          'Pindai Ubin',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.25),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
                       ),
-                  ],
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isWinning ? Icons.emoji_events : Icons.analytics_outlined,
+                            color: isWinning
+                                ? Colors.white
+                                : (scannerState.result != null ? AppColors.amber : Colors.white60),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Total Skor',
+                                style: TextStyle(
+                                  color: isWinning ? Colors.white70 : Colors.white60,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              Text(
+                                '${scannerState.result?.scoring.totalFan ?? 0} Fan',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

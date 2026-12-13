@@ -1,5 +1,6 @@
 import time
 import io
+from pathlib import Path
 from typing import List, Tuple, Optional, Any
 from PIL import Image, ImageOps
 
@@ -15,16 +16,28 @@ class MahjongDetectorService:
 
     def _load_yolo_model(self) -> Any:
         if self._yolo_model is None:
+            model_path = Path(settings.YOLO_MODEL_PATH)
+            if not model_path.is_file():
+                raise RuntimeError(
+                    f"Model YOLO tidak ditemukan di '{settings.YOLO_MODEL_PATH}'. "
+                    "Pastikan file .pt tersedia dan YOLO_MODEL_PATH sudah benar di backend/.env."
+                )
             from ultralytics import YOLO
-            self._yolo_model = YOLO(settings.YOLO_MODEL_PATH)
+            self._yolo_model = YOLO(str(model_path))
         return self._yolo_model
 
     def _load_roboflow_client(self) -> Any:
         if self._roboflow_client is None:
+            api_key = (settings.ROBOFLOW_API_KEY or "").strip()
+            if not api_key:
+                raise RuntimeError(
+                    "ROBOFLOW_API_KEY belum diisi. Set ROBOFLOW_API_KEY di backend/.env "
+                    "untuk mengaktifkan deteksi melalui Roboflow."
+                )
             from inference_sdk import InferenceHTTPClient
             self._roboflow_client = InferenceHTTPClient(
                 api_url=settings.ROBOFLOW_API_URL,
-                api_key=settings.ROBOFLOW_API_KEY
+                api_key=api_key
             )
         return self._roboflow_client
 
@@ -45,12 +58,18 @@ class MahjongDetectorService:
         start_time = time.perf_counter()
         raw_detections: List[TileDetection] = []
 
-        if self.provider == "ultralytics":
+        provider = (self.provider or "").strip().lower()
+        if provider == "ultralytics":
             raw_detections = self._detect_ultralytics(image)
-        elif self.provider == "roboflow":
+        elif provider == "roboflow":
             raw_detections = self._detect_roboflow(image)
-        else:
+        elif provider == "mock":
             raw_detections = self._detect_mock(image)
+        else:
+            raise RuntimeError(
+                f"INFERENCE_PROVIDER '{self.provider}' tidak valid. "
+                "Gunakan 'ultralytics', 'roboflow', atau 'mock'."
+            )
 
         # 1. Filter by confidence threshold
         filtered = [
@@ -76,9 +95,10 @@ class MahjongDetectorService:
                 iou=settings.NMS_IOU_THRESHOLD,
                 verbose=False
             )
+        except RuntimeError:
+            raise
         except Exception as e:
-            # Fallback to mock if weights are not present or failed to load
-            return self._detect_mock(image)
+            raise RuntimeError(f"Deteksi Ultralytics gagal dijalankan: {e}") from e
 
         detections: List[TileDetection] = []
         if not results:
@@ -120,8 +140,10 @@ class MahjongDetectorService:
         try:
             client = self._load_roboflow_client()
             result = client.infer(image, model_id=settings.ROBOFLOW_MODEL_ID)
-        except Exception:
-            return self._detect_mock(image)
+        except RuntimeError:
+            raise
+        except Exception as e:
+            raise RuntimeError(f"Deteksi Roboflow gagal dijalankan: {e}") from e
 
         detections: List[TileDetection] = []
         predictions = result.get("predictions", [])

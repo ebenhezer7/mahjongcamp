@@ -160,6 +160,20 @@ def test_octet_stream_image_content_type():
     assert "detections" in data
     assert "scoring" in data
 
+    detect_response = client.post("/api/v1/detect", files=files)
+    assert detect_response.status_code == 200
+    assert "detections" in detect_response.json()
+
+
+@pytest.mark.parametrize("content_type", ["text/plain", "application/pdf", "application/json"])
+def test_non_image_content_type_rejected(content_type: str):
+    img_bytes = create_sample_image_bytes()
+    files = {"file": ("not_image.txt", img_bytes, content_type)}
+    for endpoint in ("/api/v1/detect", "/api/v1/scan-and-score"):
+        response = client.post(endpoint, files=files)
+        assert response.status_code == 400
+        assert response.json()["detail"] == "File uploaded must be an image"
+
 def test_ultralytics_pipeline_with_mock():
     service = MahjongDetectorService()
     service.provider = "ultralytics"
@@ -191,3 +205,32 @@ def test_ultralytics_pipeline_with_mock():
     assert dets[0].bbox.y == 0.20
     assert dets[0].bbox.width == 0.10
     assert dets[0].bbox.height == 0.20
+
+
+def test_no_silent_mock_fallback_for_unconfigured_providers(monkeypatch):
+    img_bytes = create_sample_image_bytes()
+
+    # 1. Ultralytics dengan path model .pt tidak ada harus melempar RuntimeError -> HTTP 503
+    monkeypatch.setattr(settings, "YOLO_MODEL_PATH", "app/models/weights/nonexistent_model.pt")
+    monkeypatch.setattr(detector_service, "provider", "ultralytics")
+    monkeypatch.setattr(detector_service, "_yolo_model", None)
+
+    with pytest.raises(RuntimeError, match="Model YOLO tidak ditemukan"):
+        detector_service.detect_tiles(img_bytes)
+
+    files = {"file": ("scan_input.jpg", img_bytes, "image/jpeg")}
+    resp_ultra = client.post("/api/v1/scan-and-score", files=files)
+    assert resp_ultra.status_code == 503
+    assert "Model YOLO tidak ditemukan" in resp_ultra.json()["detail"]
+
+    # 2. Roboflow dengan API key kosong harus melempar RuntimeError -> HTTP 503
+    monkeypatch.setattr(settings, "ROBOFLOW_API_KEY", "")
+    monkeypatch.setattr(detector_service, "provider", "roboflow")
+    monkeypatch.setattr(detector_service, "_roboflow_client", None)
+
+    with pytest.raises(RuntimeError, match="ROBOFLOW_API_KEY belum diisi"):
+        detector_service.detect_tiles(img_bytes)
+
+    resp_robo = client.post("/api/v1/detect", files=files)
+    assert resp_robo.status_code == 503
+    assert "ROBOFLOW_API_KEY belum diisi" in resp_robo.json()["detail"]
