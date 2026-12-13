@@ -55,17 +55,28 @@ void main() {
         client: mockClient,
       );
 
-      final notifier = ScannerNotifier(repository: repository);
+      final container = ProviderContainer(
+        overrides: [
+          scannerRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(scannerProvider.notifier);
       final dummyBytes = Uint8List.fromList([1, 2, 3, 4]);
 
       await notifier.analyzeImageBytes(dummyBytes);
 
-      final state = notifier.state;
+      final state = notifier.readStateForTest();
       expect(state.status, ScannerStatus.resultReady);
       expect(state.result, isNotNull);
       expect(state.result!.detections.length, 1);
       expect(state.result!.scoring.totalFan, 4);
       expect(state.result!.scoring.isWinningHand, isTrue);
+
+      final history = container.read(scanHistoryProvider);
+      expect(history.length, 1);
+      expect(history.first.tileCount, 1);
     });
 
     test('2. HTTP 400 Bad Request error sets state to error with detail message', () async {
@@ -81,12 +92,19 @@ void main() {
         client: mockClient,
       );
 
-      final notifier = ScannerNotifier(repository: repository);
+      final container = ProviderContainer(
+        overrides: [
+          scannerRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(scannerProvider.notifier);
       final dummyBytes = Uint8List.fromList([1, 2, 3, 4]);
 
       await notifier.analyzeImageBytes(dummyBytes);
 
-      final state = notifier.state;
+      final state = notifier.readStateForTest();
       expect(state.status, ScannerStatus.error);
       expect(state.errorMessage, contains('Format gambar korup atau tidak valid.'));
     });
@@ -103,12 +121,19 @@ void main() {
         timeoutDuration: const Duration(milliseconds: 30),
       );
 
-      final notifier = ScannerNotifier(repository: repository);
+      final container = ProviderContainer(
+        overrides: [
+          scannerRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(scannerProvider.notifier);
       final dummyBytes = Uint8List.fromList([1, 2, 3, 4]);
 
       await notifier.analyzeImageBytes(dummyBytes);
 
-      final state = notifier.state;
+      final state = notifier.readStateForTest();
       expect(state.status, ScannerStatus.error);
       expect(state.errorMessage, contains('timeout'));
     });
@@ -137,18 +162,27 @@ void main() {
         client: mockClient,
       );
 
-      final notifier = ScannerNotifier(repository: repository);
+      final container = ProviderContainer(
+        overrides: [
+          scannerRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(scannerProvider.notifier);
       final dummyBytes = Uint8List.fromList([1, 2, 3, 4]);
 
       await notifier.analyzeImageBytes(dummyBytes);
-      expect(notifier.state.status, ScannerStatus.error);
-      expect(notifier.state.errorMessage, isNotNull);
+      expect(notifier.readStateForTest().status, ScannerStatus.error);
+      expect(notifier.readStateForTest().errorMessage, isNotNull);
 
       notifier.returnToCameraView();
-      expect(notifier.state.status, ScannerStatus.idle);
-      expect(notifier.state.errorMessage, isNull);
-      expect(notifier.state.imageBytes, isNull);
-      expect(notifier.state.result, isNull);
+      final state = notifier.readStateForTest();
+      expect(state.status, ScannerStatus.idle);
+      expect(state.errorMessage, isNull);
+      expect(state.imageBytes, isNull);
+      expect(state.result, isNull);
+      expect(state.isGalleryMode, isFalse);
     });
 
     test('6. ArBoundingBoxPainter correctly handles imageSize and BoxFit', () {
@@ -195,5 +229,51 @@ void main() {
       container.read(activeTabIndexProvider.notifier).state = 1;
       expect(container.read(activeTabIndexProvider), 1);
     });
+
+    test('8. Re-scanning gallery photo retains isGalleryMode and imageBytes', () async {
+      final mockResponseJson = {
+        'inference_ms': 100.0,
+        'detections': [],
+        'scoring': {
+          'status': 'incomplete_hand',
+          'is_winning_hand': false,
+          'total_fan': 0,
+          'melds': [],
+          'bonus_tiles': [],
+          'fan_breakdown': [],
+          'summary_explanation': 'Ubin belum lengkap'
+        }
+      };
+
+      final mockClient = MockClient((request) async {
+        return http.Response(jsonEncode(mockResponseJson), 200);
+      });
+
+      final repository = RemoteFastApiInference(
+        baseUrl: 'http://localhost:8000',
+        client: mockClient,
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          scannerRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(scannerProvider.notifier);
+      final dummyBytes = Uint8List.fromList([10, 20, 30, 40]);
+
+      await notifier.analyzeImageBytes(dummyBytes, isGalleryMode: true);
+
+      final state = notifier.readStateForTest();
+      expect(state.isGalleryMode, isTrue);
+      expect(state.imageBytes, equals(dummyBytes));
+      expect(state.status, ScannerStatus.resultReady);
+    });
   });
+}
+
+extension ScannerNotifierTestExt on ScannerNotifier {
+  ScannerState readStateForTest() => state;
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/models/scan_and_score_response.dart';
+import '../../../core/models/scoring_result.dart';
 import '../../../core/services/inference_repository.dart';
 import '../../../core/services/remote_fastapi_inference.dart';
 
@@ -14,6 +15,35 @@ enum ScannerStatus {
   resultReady,
   error,
 }
+
+class ScanHistoryItem {
+  final ScoringResult scoring;
+  final int tileCount;
+  final DateTime timestamp;
+
+  const ScanHistoryItem({
+    required this.scoring,
+    required this.tileCount,
+    required this.timestamp,
+  });
+}
+
+class ScanHistoryNotifier extends StateNotifier<List<ScanHistoryItem>> {
+  ScanHistoryNotifier() : super([]);
+
+  void addHistoryItem(ScanHistoryItem item) {
+    state = [item, ...state];
+  }
+
+  void clearHistory() {
+    state = [];
+  }
+}
+
+final scanHistoryProvider =
+    StateNotifierProvider<ScanHistoryNotifier, List<ScanHistoryItem>>((ref) {
+  return ScanHistoryNotifier();
+});
 
 class ScannerState {
   final ScannerStatus status;
@@ -58,8 +88,9 @@ class ScannerState {
 
 class ScannerNotifier extends StateNotifier<ScannerState> {
   final InferenceRepository repository;
+  final Ref ref;
 
-  ScannerNotifier({required this.repository})
+  ScannerNotifier({required this.repository, required this.ref})
       : super(const ScannerState(status: ScannerStatus.idle));
 
   void startScanning() {
@@ -97,6 +128,15 @@ class ScannerNotifier extends StateNotifier<ScannerState> {
         status: ScannerStatus.resultReady,
         result: response,
       );
+
+      // Simpan otomatis ke Riwayat Skor Sesi
+      ref.read(scanHistoryProvider.notifier).addHistoryItem(
+            ScanHistoryItem(
+              scoring: response.scoring,
+              tileCount: response.detections.length,
+              timestamp: DateTime.now(),
+            ),
+          );
     } catch (e) {
       state = state.copyWith(
         status: ScannerStatus.error,
@@ -134,7 +174,8 @@ final scannerRepositoryProvider = Provider<InferenceRepository>((ref) {
   return RemoteFastApiInference(baseUrl: baseUrl);
 });
 
-final scannerProvider = StateNotifierProvider<ScannerNotifier, ScannerState>((ref) {
+final scannerProvider =
+    StateNotifierProvider<ScannerNotifier, ScannerState>((ref) {
   final repo = ref.watch(scannerRepositoryProvider);
-  return ScannerNotifier(repository: repo);
+  return ScannerNotifier(repository: repo, ref: ref);
 });

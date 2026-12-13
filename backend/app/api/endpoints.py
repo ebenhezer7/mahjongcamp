@@ -10,10 +10,15 @@ from app.services.scoring import scoring_engine
 
 router = APIRouter()
 
+def validate_image_content_type(file: UploadFile) -> None:
+    if file.content_type:
+        ct = file.content_type.lower().strip()
+        if not (ct.startswith("image/") or ct == "application/octet-stream"):
+            raise HTTPException(status_code=400, detail="File uploaded must be an image")
+
 @router.post("/detect", response_model=DetectionResponse, summary="Detect Mahjong tiles in uploaded image")
 async def detect_tiles(file: UploadFile = File(...)):
-    if not file.content_type or not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="File uploaded must be an image")
+    validate_image_content_type(file)
 
     contents = await file.read()
     try:
@@ -33,8 +38,7 @@ async def score_hand(request: ScoreRequest):
 
 @router.post("/scan-and-score", response_model=ScanAndScoreResponse, summary="Detect and score Mahjong tiles in uploaded image")
 async def scan_and_score(file: UploadFile = File(...)):
-    if not file.content_type or not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="File uploaded must be an image")
+    validate_image_content_type(file)
 
     contents = await file.read()
     try:

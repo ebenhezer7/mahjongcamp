@@ -24,17 +24,20 @@ Setiap kali menerima instruksi fase baru, Agent **WAJIB**:
 
 ## 3. Guardrail UI/UX (Wajib Dipatuhi)
 
-1. **Tema Terkunci (Modern Clean-Tech Dark Mode):**
-   - Background utama: `#0B0F17`
-   - Surface / Card: `#131B29`
-   - Border halus: `#233044`
-   - Aksen kontras tinggi untuk keterbacaan AR di atas meja:
-     - Emerald `#10B981` (valid / menang)
-     - Cyan `#06B6D4` (deteksi ubin aktif)
-     - Amber `#F59E0B` (peringatan / ubin belum lengkap)
-     - Rose `#F43F5E` (error / kombinasi tidak valid)
+1. **Tema Terkunci (Palet Resmi Pitch Deck MahjongCamp):**
+   - Brand Primary Emerald: `#1E7A57` (Tombol utama, highlight menang, aksen aktif)
+   - Dark Surface / Deep Forest-Charcoal: `#15201B` (Overlay AR & Card kontras tinggi)
+   - Background utama: `#EEF3F8` (Ice Slate bersih)
+   - Surface / Card Terang: `#F9FBFD` dengan Border `#DCE6EF`
+   - Mint Tint / Soft Accent: `#C4DDD6` & `#52987F`
+   - Text Primary: `#15201B`, Text Secondary: `#4B5452`
+   - Status Semantik:
+     - Emerald `#1E7A57` (Valid / Menang)
+     - Soft Emerald `#52987F` (Deteksi Ubin Aktif)
+     - Amber `#D97706` (Peringatan / Ubin belum lengkap)
+     - Rose `#DC2626` (Error / Kombinasi tidak valid)
 2. **Tipografi:** Wajib menggunakan font **`Inter`** melalui paket `google_fonts`.
-3. **Konsistensi Layout:** DILARANG merombak struktur navigasi `MainShell` atau mengganti palet warna ke Light Mode pada fase-fase lanjutan.
+3. **Konsistensi Layout:** DILARANG merombak struktur navigasi `MainShell` 2-tab (*AR Scan* & *Panduan Ubin*).
 
 ---
 

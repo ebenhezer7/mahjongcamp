@@ -49,15 +49,15 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
                           });
                         }
                       },
-                      selectedColor: AppColors.cyan,
+                      selectedColor: AppColors.primary,
                       backgroundColor: AppColors.background,
                       labelStyle: TextStyle(
-                        color: isSelected ? Colors.black : AppColors.textPrimary,
+                        color: isSelected ? Colors.white : AppColors.textPrimary,
                         fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                         fontSize: 12,
                       ),
                       side: BorderSide(
-                        color: isSelected ? AppColors.cyan : AppColors.border,
+                        color: isSelected ? AppColors.primary : AppColors.border,
                       ),
                     ),
                   );
@@ -226,7 +226,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
       style: const TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.bold,
-        color: AppColors.cyan,
+        color: AppColors.primary,
       ),
     );
   }
@@ -284,7 +284,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: AppColors.emerald.withValues(alpha: 0.2),
+                color: AppColors.emerald.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(color: AppColors.emerald),
               ),
@@ -343,7 +343,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
               child: Text(
                 '+$fan',
                 style: const TextStyle(
-                  color: Colors.black,
+                  color: Colors.white,
                   fontWeight: FontWeight.bold,
                   fontSize: 12,
                 ),

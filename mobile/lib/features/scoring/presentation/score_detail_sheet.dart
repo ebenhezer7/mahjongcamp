@@ -56,7 +56,7 @@ class ScoreDetailSheet extends StatelessWidget {
   Color _getMeldColor(String type) {
     switch (type.toLowerCase()) {
       case 'chow':
-        return AppColors.cyan;
+        return AppColors.softEmerald;
       case 'pung':
         return AppColors.emerald;
       case 'kong':
@@ -64,7 +64,7 @@ class ScoreDetailSheet extends StatelessWidget {
       case 'pair':
         return AppColors.rose;
       case 'bonus':
-        return Colors.orangeAccent;
+        return AppColors.primary;
       default:
         return AppColors.textSecondary;
     }
@@ -152,13 +152,13 @@ class ScoreDetailSheet extends StatelessWidget {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.emerald,
+                      color: AppColors.primary,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
                       '${scoring.totalFan} FAN',
                       style: const TextStyle(
-                        color: Colors.black,
+                        color: Colors.white,
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
@@ -175,7 +175,7 @@ class ScoreDetailSheet extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.cyan,
+                  color: AppColors.primary,
                 ),
               ),
               const SizedBox(height: 8),
@@ -193,14 +193,14 @@ class ScoreDetailSheet extends StatelessWidget {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.cyan.withValues(alpha: 0.2),
+                            color: AppColors.primary.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: AppColors.cyan),
+                            border: Border.all(color: AppColors.primary),
                           ),
                           child: Text(
                             '+${item.fan} Fan',
                             style: const TextStyle(
-                              color: AppColors.cyan,
+                              color: AppColors.primary,
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
                             ),
@@ -245,7 +245,7 @@ class ScoreDetailSheet extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.cyan,
+                  color: AppColors.primary,
                 ),
               ),
               const SizedBox(height: 10),

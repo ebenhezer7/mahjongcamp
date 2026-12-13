@@ -150,6 +150,16 @@ def test_corrupt_image_rejection():
     assert response.status_code == 400
     assert "Invalid or corrupted image format" in response.json()["detail"]
 
+def test_octet_stream_image_content_type():
+    img_bytes = create_sample_image_bytes()
+    files = {"file": ("scan_input.jpg", img_bytes, "application/octet-stream")}
+    response = client.post("/api/v1/scan-and-score", files=files)
+    assert response.status_code == 200
+    data = response.json()
+    assert "inference_ms" in data
+    assert "detections" in data
+    assert "scoring" in data
+
 def test_ultralytics_pipeline_with_mock():
     service = MahjongDetectorService()
     service.provider = "ultralytics"

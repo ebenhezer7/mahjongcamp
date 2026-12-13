@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:camera/camera.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/models/hand_validation_status.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/scanner_provider.dart';
 import 'ar_bounding_box_painter.dart';
@@ -150,9 +151,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
       if (file != null) {
         final bytes = await file.readAsBytes();
         ref.read(scannerProvider.notifier).analyzeImageBytes(
-          bytes,
-          isGalleryMode: true,
-        );
+              bytes,
+              isGalleryMode: true,
+            );
       }
     } catch (e) {
       if (mounted) {
@@ -177,9 +178,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
         final XFile photo = await _cameraController!.takePicture();
         final bytes = await photo.readAsBytes();
         ref.read(scannerProvider.notifier).analyzeImageBytes(
-          bytes,
-          isGalleryMode: false,
-        );
+              bytes,
+              isGalleryMode: false,
+            );
       } catch (e) {
         if (mounted && !_isAutoScanActive) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -216,7 +217,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           backgroundColor: AppColors.surface,
           title: const Row(
             children: [
-              Icon(Icons.settings, color: AppColors.cyan),
+              Icon(Icons.settings, color: AppColors.primary),
               SizedBox(width: 8),
               Text(
                 'Pengaturan URL Server',
@@ -239,12 +240,12 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                 decoration: const InputDecoration(
                   labelText: 'API Base URL',
                   hintText: 'http://192.168.1.100:8000',
-                  labelStyle: TextStyle(color: AppColors.cyan),
+                  labelStyle: TextStyle(color: AppColors.primary),
                   enabledBorder: OutlineInputBorder(
                     borderSide: BorderSide(color: AppColors.border),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: AppColors.cyan),
+                    borderSide: BorderSide(color: AppColors.primary),
                   ),
                 ),
               ),
@@ -270,8 +271,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                 }
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.cyan,
-                foregroundColor: Colors.black,
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
               ),
               child: const Text('Simpan', style: TextStyle(fontWeight: FontWeight.bold)),
             ),
@@ -296,6 +297,137 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     }
   }
 
+  void _showHistorySheet() {
+    _stopAutoScan();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) {
+        return Consumer(
+          builder: (context, ref, child) {
+            final history = ref.watch(scanHistoryProvider);
+
+            return Container(
+              padding: const EdgeInsets.all(20),
+              decoration: const BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                border: Border(top: BorderSide(color: AppColors.border, width: 1.5)),
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const Row(
+                      children: [
+                        Icon(Icons.history, color: AppColors.primary),
+                        SizedBox(width: 8),
+                        Text(
+                          'Riwayat Skor Sesi',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    if (history.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: Text(
+                            'Belum ada riwayat pemindaian pada sesi ini.',
+                            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                          ),
+                        ),
+                      )
+                    else
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: history.length,
+                        separatorBuilder: (context, index) => const Divider(color: AppColors.border),
+                        itemBuilder: (context, index) {
+                          final item = history[index];
+                          final timeStr =
+                              '${item.timestamp.hour.toString().padLeft(2, '0')}:${item.timestamp.minute.toString().padLeft(2, '0')}:${item.timestamp.second.toString().padLeft(2, '0')}';
+                          final isWin = item.scoring.isWinningHand;
+                          final statusColor = isWin
+                              ? AppColors.emerald
+                              : (item.scoring.status == HandValidationStatus.incompleteHand
+                                  ? AppColors.amber
+                                  : AppColors.rose);
+
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: statusColor.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(color: statusColor, width: 1),
+                                  ),
+                                  child: Text(
+                                    isWin
+                                        ? 'MENANG (${item.scoring.totalFan} Fan)'
+                                        : item.scoring.status.value.toUpperCase(),
+                                    style: TextStyle(
+                                      color: statusColor,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  timeStr,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            subtitle: Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                '${item.tileCount} Ubin • ${item.scoring.summaryExplanation}',
+                                style: const TextStyle(
+                                  color: AppColors.textPrimary,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<int>(activeTabIndexProvider, (previous, next) {
@@ -314,6 +446,11 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
         elevation: 0,
         actions: [
           IconButton(
+            icon: const Icon(Icons.history, color: AppColors.primary),
+            tooltip: 'Riwayat Skor Sesi',
+            onPressed: _showHistorySheet,
+          ),
+          IconButton(
             icon: Icon(
               _isAutoScanActive ? Icons.sync : Icons.sync_disabled,
               color: _isAutoScanActive ? AppColors.emerald : AppColors.textSecondary,
@@ -322,12 +459,12 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             onPressed: _toggleAutoScan,
           ),
           IconButton(
-            icon: const Icon(Icons.settings, color: AppColors.cyan),
+            icon: const Icon(Icons.settings, color: AppColors.primary),
             tooltip: 'Pengaturan Server URL',
             onPressed: _openServerSettingsDialog,
           ),
           IconButton(
-            icon: const Icon(Icons.photo_library, color: AppColors.cyan),
+            icon: const Icon(Icons.photo_library, color: AppColors.primary),
             tooltip: 'Galeri (Demo Fallback)',
             onPressed: _pickImageFromGallery,
           ),
@@ -364,7 +501,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                                 Icon(
                                   Icons.camera_alt_outlined,
                                   size: 64,
-                                  color: AppColors.cyan.withValues(alpha: 0.6),
+                                  color: AppColors.primary.withValues(alpha: 0.6),
                                 ),
                                 const SizedBox(height: 16),
                                 Text(
@@ -382,8 +519,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                                   onPressed: _pickImageFromGallery,
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: AppColors.surface,
-                                    foregroundColor: AppColors.cyan,
-                                    side: const BorderSide(color: AppColors.cyan),
+                                    foregroundColor: AppColors.primary,
+                                    side: const BorderSide(color: AppColors.primary),
                                   ),
                                   icon: const Icon(Icons.photo_library),
                                   label: const Text('Pilih Foto dari Galeri'),
@@ -419,9 +556,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   decoration: BoxDecoration(
-                    color: AppColors.background.withValues(alpha: 0.85),
+                    color: AppColors.darkSurface.withValues(alpha: 0.88),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: AppColors.softEmerald),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -432,7 +569,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: scannerState.result != null
-                              ? (isWinning ? AppColors.emerald : AppColors.cyan)
+                              ? (isWinning ? AppColors.emerald : AppColors.softEmerald)
                               : (_isAutoScanActive ? AppColors.emerald : AppColors.amber),
                         ),
                       ),
@@ -448,7 +585,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                                         ? 'Kamera Aktif • Siap Memindai'
                                         : 'Mode Standby / Galeri'))),
                         style: const TextStyle(
-                          color: AppColors.textPrimary,
+                          color: Colors.white,
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
@@ -466,18 +603,19 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
-                        color: AppColors.cyan,
+                        color: AppColors.darkSurface,
                         borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.primary),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.videocam, size: 14, color: Colors.black),
+                          Icon(Icons.videocam, size: 14, color: Colors.white),
                           SizedBox(width: 4),
                           Text(
                             'Kembali ke Kamera',
                             style: TextStyle(
-                              color: Colors.black,
+                              color: Colors.white,
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                             ),
@@ -494,17 +632,17 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           // Analyzing Loading Overlay
           if (scannerState.status == ScannerStatus.analyzing)
             Container(
-              color: AppColors.background.withValues(alpha: 0.7),
+              color: AppColors.darkSurface.withValues(alpha: 0.75),
               child: const Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    CircularProgressIndicator(color: AppColors.cyan),
+                    CircularProgressIndicator(color: AppColors.primary),
                     SizedBox(height: 16),
                     Text(
                       'Menganalisis Ubin & Menghitung Skor AR...',
                       style: TextStyle(
-                        color: AppColors.cyan,
+                        color: Colors.white,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -522,7 +660,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
               child: Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.rose.withValues(alpha: 0.9),
+                  color: AppColors.rose,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -555,19 +693,19 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.emoji_events, color: Colors.black, size: 24),
+                      const Icon(Icons.emoji_events, color: Colors.white, size: 24),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           'MENANG! Total ${scannerState.result!.scoring.totalFan} Fan • Ketuk untuk Rincian',
                           style: const TextStyle(
-                            color: Colors.black,
+                            color: Colors.white,
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
                           ),
                         ),
                       ),
-                      const Icon(Icons.arrow_forward_ios, color: Colors.black, size: 16),
+                      const Icon(Icons.arrow_forward_ios, color: Colors.white, size: 16),
                     ],
                   ),
                 ),
@@ -586,15 +724,15 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                   ElevatedButton.icon(
                     onPressed: _showScoreDetail,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.surface,
-                      foregroundColor: AppColors.cyan,
-                      side: const BorderSide(color: AppColors.cyan),
+                      backgroundColor: AppColors.darkSurface.withValues(alpha: 0.9),
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: AppColors.softEmerald),
                       minimumSize: const Size.fromHeight(48),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    icon: const Icon(Icons.analytics),
+                    icon: const Icon(Icons.analytics, color: AppColors.softEmerald),
                     label: Text(
                       'Lihat Rincian Skor (${scannerState.result!.scoring.totalFan} Fan)',
                       style: const TextStyle(fontWeight: FontWeight.bold),
@@ -605,18 +743,37 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    FloatingActionButton.extended(
-                      onPressed: scannerState.status == ScannerStatus.analyzing
-                          ? null
-                          : _captureAndScan,
-                      backgroundColor: AppColors.cyan,
-                      foregroundColor: Colors.black,
-                      icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text(
-                        'Pindai Sekarang',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                    if (scannerState.isGalleryMode && scannerState.imageBytes != null)
+                      FloatingActionButton.extended(
+                        onPressed: scannerState.status == ScannerStatus.analyzing
+                            ? null
+                            : () {
+                                ref.read(scannerProvider.notifier).analyzeImageBytes(
+                                      scannerState.imageBytes!,
+                                      isGalleryMode: true,
+                                    );
+                              },
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        icon: const Icon(Icons.sync),
+                        label: const Text(
+                          'Pindai Foto Ini',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      )
+                    else
+                      FloatingActionButton.extended(
+                        onPressed: scannerState.status == ScannerStatus.analyzing
+                            ? null
+                            : _captureAndScan,
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        icon: const Icon(Icons.qr_code_scanner),
+                        label: const Text(
+                          'Pindai Ubin',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ],
