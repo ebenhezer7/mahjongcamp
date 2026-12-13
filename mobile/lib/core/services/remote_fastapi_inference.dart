@@ -23,11 +23,13 @@ class RemoteFastApiInference implements InferenceRepository {
     String? baseUrl,
     http.Client? client,
     this.timeoutDuration = const Duration(seconds: 10),
-  })  : baseUrl = baseUrl ??
-            const String.fromEnvironment(
-              'API_BASE_URL',
-              defaultValue: 'http://10.0.2.2:8000',
-            ),
+  })  : baseUrl = (baseUrl ??
+                const String.fromEnvironment(
+                  'API_BASE_URL',
+                  defaultValue: 'http://10.0.2.2:8000',
+                ))
+            .trim()
+            .replaceAll(RegExp(r'/+$'), ''),
         _client = client ?? http.Client();
 
   @override

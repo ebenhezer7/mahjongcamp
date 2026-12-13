@@ -162,7 +162,15 @@ def test_10_incomplete_and_excess_tiles():
     assert result_inc_flower.total_fan == 1
 
     # Excess tiles (> 18 main tiles)
-    excess_tiles = ["1s"] * 19
+    excess_tiles = ["1s", "2s", "3s", "4s", "5s", "6s", "7s", "8s", "9s", "1p", "2p", "3p", "4p", "5p", "6p", "7p", "8p", "9p", "east"]
     result_excess = scoring_engine.score_hand(excess_tiles)
     assert result_excess.status == HandValidationStatus.EXCESS_TILES
     assert result_excess.is_winning_hand is False
+
+def test_11_physical_max_copies_exceeded():
+    # 5 copies of 1s due to detection noise
+    impossible_tiles = ["1s", "1s", "1s", "1s", "1s", "2s", "3s", "4s", "5s", "6s", "east", "east", "east", "red"]
+    result = scoring_engine.score_hand(impossible_tiles)
+    assert result.status == HandValidationStatus.INVALID_COMBINATION
+    assert result.is_winning_hand is False
+    assert "melebihi batas fisik" in result.summary_explanation

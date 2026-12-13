@@ -107,5 +107,43 @@ void main() {
       expect(state.status, ScannerStatus.error);
       expect(state.errorMessage, contains('timeout'));
     });
+
+    test('4. RemoteFastApiInference cleans trailing slashes from baseUrl', () async {
+      final mockClient = MockClient((request) async {
+        expect(request.url.toString(), 'http://localhost:8000/api/v1/scan-and-score');
+        return http.Response('{"detail": "bad request"}', 400);
+      });
+
+      final repository = RemoteFastApiInference(
+        baseUrl: 'http://localhost:8000/// ',
+        client: mockClient,
+      );
+
+      expect(repository.baseUrl, 'http://localhost:8000');
+    });
+
+    test('5. returnToCameraView resets status, clears image, result, and error', () async {
+      final mockClient = MockClient((request) async {
+        return http.Response('{"detail": "error sample"}', 400);
+      });
+
+      final repository = RemoteFastApiInference(
+        baseUrl: 'http://localhost:8000',
+        client: mockClient,
+      );
+
+      final notifier = ScannerNotifier(repository: repository);
+      final dummyBytes = Uint8List.fromList([1, 2, 3, 4]);
+
+      await notifier.analyzeImageBytes(dummyBytes);
+      expect(notifier.state.status, ScannerStatus.error);
+      expect(notifier.state.errorMessage, isNotNull);
+
+      notifier.returnToCameraView();
+      expect(notifier.state.status, ScannerStatus.idle);
+      expect(notifier.state.errorMessage, isNull);
+      expect(notifier.state.imageBytes, isNull);
+      expect(notifier.state.result, isNull);
+    });
   });
 }

@@ -132,6 +132,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
 
   Future<void> _pickImageFromGallery() async {
     _stopAutoScan();
+    if (ref.read(scannerProvider).status == ScannerStatus.analyzing) {
+      return;
+    }
     try {
       final XFile? file = await _picker.pickImage(source: ImageSource.gallery);
       if (file != null) {
@@ -154,6 +157,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   }
 
   Future<void> _captureAndScan() async {
+    if (ref.read(scannerProvider).status == ScannerStatus.analyzing) {
+      return;
+    }
     if (_cameraController != null &&
         _cameraController!.value.isInitialized &&
         !_cameraController!.value.isTakingPicture) {
@@ -189,6 +195,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   }
 
   void _openServerSettingsDialog() {
+    _stopAutoScan();
     final currentUrl = ref.read(apiBaseUrlProvider);
     final controller = TextEditingController(text: currentUrl);
 
@@ -240,7 +247,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             ),
             ElevatedButton(
               onPressed: () {
-                final newUrl = controller.text.trim();
+                final newUrl = controller.text.trim().replaceAll(RegExp(r'/+$'), '');
                 if (newUrl.isNotEmpty) {
                   ref.read(apiBaseUrlProvider.notifier).state = newUrl;
                   Navigator.pop(context);

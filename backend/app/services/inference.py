@@ -1,7 +1,7 @@
 import time
 import io
 from typing import List, Tuple, Optional, Any
-from PIL import Image
+from PIL import Image, ImageOps
 
 from app.core.config import settings
 from app.core.tile_taxonomy import get_tile_info
@@ -36,6 +36,7 @@ class MahjongDetectorService:
             image = Image.open(io.BytesIO(image_bytes))
             image.verify()
             image = Image.open(io.BytesIO(image_bytes))
+            image = ImageOps.exif_transpose(image)
             if image.mode != "RGB":
                 image = image.convert("RGB")
         except Exception as e:

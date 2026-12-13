@@ -35,6 +35,19 @@ class MahjongScoringEngine:
         bonus_tiles = [t for t in cleaned_tiles if t in FLOWER_SEASON_CODES]
         main_tiles = [t for t in cleaned_tiles if t not in FLOWER_SEASON_CODES]
 
+        all_tile_counts = Counter(cleaned_tiles)
+        excessive_tiles = [f"{code} ({count}x)" for code, count in all_tile_counts.items() if count > 4]
+        if excessive_tiles:
+            return ScoringResult(
+                status=HandValidationStatus.INVALID_COMBINATION,
+                is_winning_hand=False,
+                total_fan=0,
+                melds=[],
+                bonus_tiles=bonus_tiles,
+                fan_breakdown=[],
+                summary_explanation=f"Deteksi ubin melebihi batas fisik set Mahjong (maksimal 4 ubin identik): {', '.join(excessive_tiles)}."
+            )
+
         tile_counts = Counter(main_tiles)
         total_main_count = len(main_tiles)
 

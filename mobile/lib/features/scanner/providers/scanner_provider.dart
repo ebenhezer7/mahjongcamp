@@ -37,12 +37,13 @@ class ScannerState {
     Uint8List? imageBytes,
     bool clearImage = false,
     bool clearResult = false,
+    bool clearError = false,
     bool? isGalleryMode,
   }) {
     return ScannerState(
       status: status ?? this.status,
       result: clearResult ? null : (result ?? this.result),
-      errorMessage: errorMessage,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       imageBytes: clearImage ? null : (imageBytes ?? this.imageBytes),
       isGalleryMode: isGalleryMode ?? this.isGalleryMode,
     );
@@ -67,7 +68,7 @@ class ScannerNotifier extends StateNotifier<ScannerState> {
       status: ScannerStatus.analyzing,
       imageBytes: bytes,
       isGalleryMode: isGalleryMode,
-      errorMessage: null,
+      clearError: true,
     );
 
     try {
@@ -93,6 +94,7 @@ class ScannerNotifier extends StateNotifier<ScannerState> {
       status: ScannerStatus.idle,
       clearImage: true,
       clearResult: true,
+      clearError: true,
       isGalleryMode: false,
     );
   }
